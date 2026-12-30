@@ -73,13 +73,14 @@ class DeterministicMockLLMProvider:
             raw = re.sub(r"\s+", "", soc_match.group(1)).upper()
             soc = SOC_ALIASES.get(raw, raw)
 
-        revision: str | None = None
-        rev_match = ECO_REV_PATTERN.search(query)
-        if rev_match:
+        revisions: list[str] = []
+        for rev_match in ECO_REV_PATTERN.finditer(query):
             raw_rev = rev_match.group(1).strip()
             raw_rev = re.sub(r"^rev(?:ision)?\s*", "v", raw_rev, flags=re.IGNORECASE)
             raw_rev = re.sub(r"^eco\s*", "ECO", raw_rev, flags=re.IGNORECASE)
-            revision = raw_rev
+            if raw_rev not in revisions:
+                revisions.append(raw_rev)
+        revision: str | None = revisions[0] if revisions else None
 
         errata_id: str | None = None
         err_match = ERRATA_ID_PATTERN.search(query)
@@ -101,6 +102,7 @@ class DeterministicMockLLMProvider:
             {
                 "soc": soc,
                 "revision": revision,
+                "revisions": revisions,
                 "peripheral": peripheral,
                 "errata_id": errata_id,
                 "needs_github": needs_github,
@@ -449,9 +451,23 @@ class DeterministicMockLLMProvider:
                 for e in unaffected_raw[:3]
             )
             boundary_note = f" Not affecting {resolved_rev}: {b_codes}."
+        comparison = sparql_facts.get("comparison")
+        comparison_note = ""
+        if isinstance(comparison, dict):
+            rev_b = comparison.get("target_revision", "")
+            resolved_b = comparison.get("resolved_revision", "")
+            fixed_in_b = comparison.get("resolved_when_migrating", [])
+            new_in_b = comparison.get("introduced_in_target", [])
+            shared_b = comparison.get("still_affected", [])
+            comparison_note = (
+                f" Comparison vs {rev_b} ({resolved_b}): "
+                f"fixed in {resolved_b}: {', '.join(fixed_in_b) or 'none'}; "
+                f"newly introduced in {resolved_b}: {', '.join(new_in_b) or 'none'}; "
+                f"affecting both: {', '.join(shared_b) or 'none'}."
+            )
         summary = (
             f"{soc} revision {parsed_revision}{alias_note} IS AFFECTED by {len(affected_raw)}"
-            f"{scope_label} errata: {codes_str}.{boundary_note}"
+            f"{scope_label} errata: {codes_str}.{boundary_note}{comparison_note}"
         )
         return (
             {

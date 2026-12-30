@@ -156,10 +156,10 @@ err:Errata_ESP32_C6_SPI_304
 
 err:Errata_ESP32_C6_WIFI_9686
     a err:Errata ;
-    rdfs:label "[WIFI-9686] target SoC Cannot Be 802.11mc FTM Initiator"@en ;
+    rdfs:label "[WIFI-9686] Cannot Be 802.11mc FTM Initiator"@en ;
     err:affectsRevision err:Rev_ESP32_C6_v0_0, err:Rev_ESP32_C6_v0_1 ;
     err:errataCode "WIFI-9686" ;
-    err:errataTitle "target SoC Cannot Be 802.11mc FTM Initiator" ;
+    err:errataTitle "Cannot Be 802.11mc FTM Initiator" ;
     err:fixedInRevision err:Rev_ESP32_C6_v0_2 ;
     err:hasWorkaround err:Workaround_ESP32_C6_WIFI_9686 ;
     err:impactsPeripheral err:Peripheral_WIFI ;
@@ -883,10 +883,10 @@ err:Errata_ESP32_TWAI_3_13_1
 
 err:Errata_ESP32_TWAI_3_13_10
     a err:Errata ;
-    rdfs:label "[TWAI-3.13.10] A Negative Phase Error Where \\|e\\| > SJW (N) Will Cause the Remaining Transmitted Bits to Be Left Shifted"@en ;
+    rdfs:label "[TWAI-3.13.10] A Negative Phase Error Where |e| > SJW (N) Will Cause the Remaining Transmitted Bits to Be Left Shifted"@en ;
     err:affectsRevision err:Rev_ESP32_v0_0, err:Rev_ESP32_v1_0, err:Rev_ESP32_v1_1, err:Rev_ESP32_v3_0, err:Rev_ESP32_v3_1 ;
     err:errataCode "TWAI-3.13.10" ;
-    err:errataTitle "A Negative Phase Error Where \\|e\\| > SJW (N) Will Cause the Remaining Transmitted Bits to Be Left Shifted" ;
+    err:errataTitle "A Negative Phase Error Where |e| > SJW (N) Will Cause the Remaining Transmitted Bits to Be Left Shifted" ;
     err:hasWorkaround err:Workaround_ESP32_TWAI_3_13_10 ;
     err:impactsPeripheral err:Peripheral_TWAI ;
     err:severity "MEDIUM" ;
@@ -1381,15 +1381,15 @@ err:Workaround_ESP32_C3_ADC_183
 
 err:Workaround_ESP32_C3_ADC_270
     a err:Workaround ;
-    err:workaroundSummary "Before starting the ADC continuous conversion:  #. Reset the ADC by first setting and then clearing SYSTEM_APB_SARADC_RST #. Sequentially configure the 16-bit APB_SARADC_APB_ADC_EOF_NUM field with all values ranging from the previously configured value down to 0, so as to clear the ADC sample counter  Note that this flow may take around 14 ms at most." .
+    err:workaroundSummary "Before starting the ADC continuous conversion: #. Reset the ADC by first setting and then clearing SYSTEM_APB_SARADC_RST #. Sequentially configure the 16-bit APB_SARADC_APB_ADC_EOF_NUM field with all values ranging from the previously configured value down to 0, so as to clear the ADC sample counter Note that this flow may take around 14 ms at most." .
 
 err:Workaround_ESP32_C3_CPU_863
     a err:Workaround ;
-    err:workaroundSummary "The RISC-V specification does not guarantee that hardware supports misaligned accesses. General-purpose RISC-V code should not rely on that support. If misaligned accesses cannot be avoided, such as when porting third-party libraries, use the following workarounds:  - Insert one or more **nop** instructions between the misaligned **load** and the following **store**. This prevents the incorrect pe" .
+    err:workaroundSummary "The RISC-V specification does not guarantee that hardware supports misaligned accesses. General-purpose RISC-V code should not rely on that support. If misaligned accesses cannot be avoided, such as when porting third-party libraries, use the following workarounds: - Insert one or more nop instructions between the misaligned load and the following store. This prevents the incorrect permission check described above." .
 
 err:Workaround_ESP32_C3_RMT_897
     a err:Workaround ;
-    err:workaroundSummary "Use one of the following workarounds.  **Option A: Enable wrap mode**  Set RMT_MEM_TX_WRAP_EN_CHn or RMT_MEM_RX_WRAP_EN_CHm to 1.  - TX: Include an end-marker in the transmitted data, inside the memory block. The end-marker is a pulse code whose period field is 0. For data longer than the memory block, set RMT_TX_LIM_CHn and use the TX threshold interrupt to write new data into the RAM region that" .
+    err:workaroundSummary "Use one of the following workarounds. Option A: Enable wrap mode Set RMT_MEM_TX_WRAP_EN_CHn or RMT_MEM_RX_WRAP_EN_CHm to 1. - TX: Include an end-marker in the transmitted data, inside the memory block. The end-marker is a pulse code whose period field is 0. For data longer than the memory block, set RMT_TX_LIM_CHn and use the TX threshold interrupt to write new data into the RAM region that the transmitter has already read. - RX: After wrap RX mode is enabled, the hardware no longer stops reception or reports an error when the memory is full." .
 
 err:Workaround_ESP32_C6_ADC_1477
     a err:Workaround ;
@@ -1405,15 +1405,15 @@ err:Workaround_ESP32_C6_CLK_6996
 
 err:Workaround_ESP32_C6_CLK_8588
     a err:Workaround ;
-    err:workaroundSummary "Use the 136 kHz internal slow RC oscillator (RC_SLOW_CLK). For more information, please refer to `AR2024-011 Usage Instructions for Internal 32kHz RC Oscillator Clock Source in ESP32-C6 and Precautions for Changing the System Slow Clock Source via OTA <https://www.espressif.com/sites/default/files/advisory_downloads/AR2024-011_Usage_Instructions_for_Internal_32kHz_RC_Oscillator_Clock_Source_in_ESP" .
+    err:workaroundSummary "Use the 136 kHz internal slow RC oscillator (RC_SLOW_CLK). For more information, please refer to AR2024-011 Usage Instructions for Internal 32kHz RC Oscillator Clock Source in ESP32-C6 and Precautions for Changing the System Slow Clock Source via OTA_." .
 
 err:Workaround_ESP32_C6_CPU_206
     a err:Workaround ;
-    err:workaroundSummary "When you experience this problem, or when you check the assembly code and see the above mentioned pattern,  - Add a **fence** instruction between instruction A and the infinite loop. This can be achieved by using the *rv_utils_memory_barrier* interface in ESP-IDF. - Replace the infinite loop with instruction **wfi**. This can be achieved by using the *rv_utils_wait_for_intr* interface in ESP-IDF." .
+    err:workaroundSummary "When you experience this problem, or when you check the assembly code and see the above mentioned pattern, - Add a fence instruction between instruction A and the infinite loop. This can be achieved by using the *rv_utils_memory_barrier* interface in ESP-IDF. - Replace the infinite loop with instruction wfi. This can be achieved by using the *rv_utils_wait_for_intr* interface in ESP-IDF. - Disable the RV32C (compressed) extension when compiling code that to be executed in LP SRAM to avoid instructions with not 4-byte aligned addresses." .
 
 err:Workaround_ESP32_C6_CPU_863
     a err:Workaround ;
-    err:workaroundSummary "The RISC-V specification does not guarantee that hardware supports misaligned accesses. General-purpose RISC-V code should not rely on that support. If misaligned accesses cannot be avoided, such as when porting third-party libraries, use the following workarounds:  - Insert one or more **nop** instructions between the misaligned **load** and the following **store**. This prevents the incorrect pe" .
+    err:workaroundSummary "The RISC-V specification does not guarantee that hardware supports misaligned accesses. General-purpose RISC-V code should not rely on that support. If misaligned accesses cannot be avoided, such as when porting third-party libraries, use the following workarounds: - Insert one or more nop instructions between the misaligned load and the following store. This prevents the incorrect permission check described above." .
 
 err:Workaround_ESP32_C6_RES_7080
     a err:Workaround ;
@@ -1421,7 +1421,7 @@ err:Workaround_ESP32_C6_RES_7080
 
 err:Workaround_ESP32_C6_RMT_176
     a err:Workaround ;
-    err:workaroundSummary "{IDF_TARGET_SUPPORT_VERSION:default=\"\",esp32s3=\"v5.0\",esp32c6=\"v5.1\",esp32h2=\"v5.1\",esp32p4=\"v5.2\"}  Users are suggested to set RMT_IDLE_OUT_EN_CHn to 1 to only use registers to control the idle level.  This issue has been bypassed since the first ESP-IDF version that supports continuous TX mode ({IDF_TARGET_SUPPORT_VERSION}). In these versions of ESP-IDF, it is configured that the idle level can" .
+    err:workaroundSummary "Users are suggested to set RMT_IDLE_OUT_EN_CHn to 1 to only use registers to control the idle level. This issue has been bypassed since the first ESP-IDF version that supports continuous TX mode (). In these versions of ESP-IDF, it is configured that the idle level can only be controlled by registers." .
 
 err:Workaround_ESP32_C6_SPI_304
     a err:Workaround ;
@@ -1441,11 +1441,11 @@ err:Workaround_ESP32_CLK_3_7
 
 err:Workaround_ESP32_CPU_3_10
     a err:Workaround ;
-    err:workaroundSummary "Either of the following workarounds can be used:  - When either CPU reads address space A, prevent the other CPU bus from reading address space B via locks and interrupts. - Before reading address space A, disable interrupts and insert a read from address space B on the same CPU (read a non-FIFO register, e.g., 0x3FF40078)." .
+    err:workaroundSummary "Either of the following workarounds can be used: - When either CPU reads address space A, prevent the other CPU bus from reading address space B via locks and interrupts. - Before reading address space A, disable interrupts and insert a read from address space B on the same CPU (read a non-FIFO register, e.g., 0x3FF40078)." .
 
 err:Workaround_ESP32_CPU_3_16
     a err:Workaround ;
-    err:workaroundSummary "1. Insert \"MEMW\" instruction before the CPU access operation that falls in these two address spaces. That is, in C/C++, software needs to always use the \"volatile\" attribute when accessing registers in these two address spaces.  2. When the CPU frequency is 160 MHz, add six \"nop\" between two consecutive FIFO reads. When the CPU frequency is 240 MHz, add seven \"nop\" between two consecutive FIFO rea" .
+    err:workaroundSummary "1. Insert \"MEMW\" instruction before the CPU access operation that falls in these two address spaces. That is, in C/C++, software needs to always use the \"volatile\" attribute when accessing registers in these two address spaces. 2. When the CPU frequency is 160 MHz, add six \"nop\" between two consecutive FIFO reads. When the CPU frequency is 240 MHz, add seven \"nop\" between two consecutive FIFO reads." .
 
 err:Workaround_ESP32_CPU_3_18
     a err:Workaround ;
@@ -1453,7 +1453,7 @@ err:Workaround_ESP32_CPU_3_18
 
 err:Workaround_ESP32_CPU_3_2
     a err:Workaround ;
-    err:workaroundSummary "If accessing external SRAM from chip revision v0.0, users must ensure that access is always one-way—only a write or a read can be in progress at a single time in the CPU pipeline.  The MEMW instruction can be used: insert __asm__(\"MEMW\") after any read from external PSRAM that may be followed by a write to PSRAM before the CPU pipeline is flushed." .
+    err:workaroundSummary "If accessing external SRAM from chip revision v0.0, users must ensure that access is always one-way—only a write or a read can be in progress at a single time in the CPU pipeline. The MEMW instruction can be used: insert __asm__(\"MEMW\") after any read from external PSRAM that may be followed by a write to PSRAM before the CPU pipeline is flushed." .
 
 err:Workaround_ESP32_CPU_3_21
     a err:Workaround ;
@@ -1461,15 +1461,15 @@ err:Workaround_ESP32_CPU_3_21
 
 err:Workaround_ESP32_CPU_3_3
     a err:Workaround ;
-    err:workaroundSummary "When writing the same register address (i.e., FIFO-like addresses) in sequential instructions, use the equivalent AHB address not the DPORT address. (For other kinds of register writes, using DPORT registers will give better write performance.)  .. list-table::  :widths: 40 30 30  :header-rows: 1  :align: center   * - Registers  - DPORT Addresses  - AHB (Safe) Addresses  * - UART_FIFO_REG  - 0x3FF" .
+    err:workaroundSummary "When writing the same register address (i.e., FIFO-like addresses) in sequential instructions, use the equivalent AHB address not the DPORT address. (For other kinds of register writes, using DPORT registers will give better write performance.) .. list-table:: :widths: 40 30 30 :header-rows: 1 :align: center * - Registers - DPORT Addresses - AHB (Safe) Addresses * - UART_FIFO_REG - 0x3FF40000 - 0x60000000 * - UART1_FIFO_REG - 0x3FF50000 - 0x60010000 * - UART2_FIFO_REG - 0x3FF6E000 - 0x6002E000 * - I2S0_FIFO_RD_REG - 0x3FF4F004 - 0x6000F004 * -..." .
 
 err:Workaround_ESP32_CPU_3_5
     a err:Workaround ;
-    err:workaroundSummary "When switching frequencies, use intermediate frequencies as follows:   1. 2 MHz <-> 40 MHz <-> 80 MHz <-> 160 MHz  2. 2 MHz <-> 40 MHz <-> 240 MHz" .
+    err:workaroundSummary "When switching frequencies, use intermediate frequencies as follows: 1. 2 MHz <-> 40 MHz <-> 80 MHz <-> 160 MHz 2. 2 MHz <-> 40 MHz <-> 240 MHz" .
 
 err:Workaround_ESP32_CPU_3_9
     a err:Workaround ;
-    err:workaroundSummary "This bug is automatically worked around when external SRAM use is enabled in ESP-IDF v3.0 and newer.  - When x >= y, insert four nop instructions between `store.x` and `load.y`. - When x < y, insert a memw instruction between `store.x` and `load.y`." .
+    err:workaroundSummary "This bug is automatically worked around when external SRAM use is enabled in ESP-IDF v3.0 and newer. - When x >= y, insert four nop instructions between `store.x` and `load.y`. - When x < y, insert a memw instruction between `store.x` and `load.y`." .
 
 err:Workaround_ESP32_GPIO_3_11
     a err:Workaround ;
@@ -1477,7 +1477,7 @@ err:Workaround_ESP32_GPIO_3_11
 
 err:Workaround_ESP32_GPIO_3_14
     a err:Workaround ;
-    err:workaroundSummary "Simulate edge-triggered interrupts using level-triggered interrupts, as outlined below.  To trigger a GPIO interrupt on a rising edge, follow the steps:  1. Set the GPIO interrupt type to high. 2. After the CPU services the interrupt, change the GPIO interrupt type to low. A second interrupt occurs at this time, and the CPU needs to ignore the interrupt service routine.  To trigger a GPIO interrup" .
+    err:workaroundSummary "Simulate edge-triggered interrupts using level-triggered interrupts, as outlined below. To trigger a GPIO interrupt on a rising edge, follow the steps: 1. Set the GPIO interrupt type to high. 2. After the CPU services the interrupt, change the GPIO interrupt type to low. A second interrupt occurs at this time, and the CPU needs to ignore the interrupt service routine. To trigger a GPIO interrupt on a falling edge, follow the steps: 1. Set the GPIO interrupt type to low. 2. After the CPU services the interrupt, change the GPIO interrupt type to high." .
 
 err:Workaround_ESP32_GPIO_3_6
     a err:Workaround ;
@@ -1497,7 +1497,7 @@ err:Workaround_ESP32_H2_ADC_7227
 
 err:Workaround_ESP32_H2_AES_11401
     a err:Workaround ;
-    err:workaroundSummary "Long lived encryption keys that are common between the devices or manufacturing batch should be avoided at all costs.  Enable Flash Encryption and Secure Boot at the same time, which can minimize the risk of attacker rewriting with the firmware." .
+    err:workaroundSummary "Long lived encryption keys that are common between the devices or manufacturing batch should be avoided at all costs. Enable Flash Encryption and Secure Boot at the same time, which can minimize the risk of attacker rewriting with the firmware." .
 
 err:Workaround_ESP32_H2_BOOT_9537
     a err:Workaround ;
@@ -1509,15 +1509,15 @@ err:Workaround_ESP32_H2_CLK_6996
 
 err:Workaround_ESP32_H2_CPU_206
     a err:Workaround ;
-    err:workaroundSummary "When you experience this problem, or when you check the assembly code and see the above mentioned pattern,  - Add a **fence** instruction between instruction A and the infinite loop. This can be achieved by using the *rv_utils_memory_barrier* interface in ESP-IDF. - Replace the infinite loop with instruction **wfi**. This can be achieved by using the *rv_utils_wait_for_intr* interface in ESP-IDF." .
+    err:workaroundSummary "When you experience this problem, or when you check the assembly code and see the above mentioned pattern, - Add a fence instruction between instruction A and the infinite loop. This can be achieved by using the *rv_utils_memory_barrier* interface in ESP-IDF. - Replace the infinite loop with instruction wfi. This can be achieved by using the *rv_utils_wait_for_intr* interface in ESP-IDF. - Disable the RV32C (compressed) extension when compiling code that to be executed in LP SRAM to avoid instructions with not 4-byte aligned addresses." .
 
 err:Workaround_ESP32_H2_CPU_863
     a err:Workaround ;
-    err:workaroundSummary "The RISC-V specification does not guarantee that hardware supports misaligned accesses. General-purpose RISC-V code should not rely on that support. If misaligned accesses cannot be avoided, such as when porting third-party libraries, use the following workarounds:  - Insert one or more **nop** instructions between the misaligned **load** and the following **store**. This prevents the incorrect pe" .
+    err:workaroundSummary "The RISC-V specification does not guarantee that hardware supports misaligned accesses. General-purpose RISC-V code should not rely on that support. If misaligned accesses cannot be avoided, such as when porting third-party libraries, use the following workarounds: - Insert one or more nop instructions between the misaligned load and the following store. This prevents the incorrect permission check described above." .
 
 err:Workaround_ESP32_H2_ECC_11400
     a err:Workaround ;
-    err:workaroundSummary "The ECC driver has randomized the power profile and made it appear constant time. This requires Secure Boot to be enabled for full effectiveness.  ESP-IDF has bypassed this issue in the following released versions." .
+    err:workaroundSummary "The ECC driver has randomized the power profile and made it appear constant time. This requires Secure Boot to be enabled for full effectiveness. ESP-IDF has bypassed this issue in the following released versions." .
 
 err:Workaround_ESP32_H2_ECDSA_DS_836
     a err:Workaround ;
@@ -1529,7 +1529,7 @@ err:Workaround_ESP32_H2_ECDSA_DS_837
 
 err:Workaround_ESP32_H2_I2C_308
     a err:Workaround ;
-    err:workaroundSummary "Set I2C_FIFO_ADDR_CFG_EN and I2C_SLV_TX_AUTO_START_EN to 1 and I2C_FIFO_PRT_EN to 0 for the slave.  After configuration, the master must access the slave using the following command sequence: RSTART -> WRITE (slave addr, fifo addr) -> RSTART -> WRITE (slave addr) -> READ (NACK) -> STOP, with only one byte allowed to be read each time." .
+    err:workaroundSummary "Set I2C_FIFO_ADDR_CFG_EN and I2C_SLV_TX_AUTO_START_EN to 1 and I2C_FIFO_PRT_EN to 0 for the slave. After configuration, the master must access the slave using the following command sequence: RSTART -> WRITE (slave addr, fifo addr) -> RSTART -> WRITE (slave addr) -> READ (NACK) -> STOP, with only one byte allowed to be read each time." .
 
 err:Workaround_ESP32_H2_LEDC_253
     a err:Workaround ;
@@ -1541,7 +1541,7 @@ err:Workaround_ESP32_H2_PCNT_249
 
 err:Workaround_ESP32_H2_RMT_176
     a err:Workaround ;
-    err:workaroundSummary "{IDF_TARGET_SUPPORT_VERSION:default=\"\",esp32s3=\"v5.0\",esp32c6=\"v5.1\",esp32h2=\"v5.1\",esp32p4=\"v5.2\"}  Users are suggested to set RMT_IDLE_OUT_EN_CHn to 1 to only use registers to control the idle level.  This issue has been bypassed since the first ESP-IDF version that supports continuous TX mode ({IDF_TARGET_SUPPORT_VERSION}). In these versions of ESP-IDF, it is configured that the idle level can" .
+    err:workaroundSummary "Users are suggested to set RMT_IDLE_OUT_EN_CHn to 1 to only use registers to control the idle level. This issue has been bypassed since the first ESP-IDF version that supports continuous TX mode (). In these versions of ESP-IDF, it is configured that the idle level can only be controlled by registers." .
 
 err:Workaround_ESP32_H2_SPI_304
     a err:Workaround ;
@@ -1549,7 +1549,7 @@ err:Workaround_ESP32_H2_SPI_304
 
 err:Workaround_ESP32_LEDC_3_12
     a err:Workaround ;
-    err:workaroundSummary "When using LEDC, avoid the concurrence of following three cases:  #. The LEDC is in decremental fade mode; #. The scale register is set to 1; #. The duty is 2\\ or 2\\ ." .
+    err:workaroundSummary "When using LEDC, avoid the concurrence of following three cases: #. The LEDC is in decremental fade mode; #. The scale register is set to 1; #. The duty is 2\\ or 2\\ ." .
 
 err:Workaround_ESP32_P4_ANALOG_765
     a err:Workaround ;
@@ -1589,11 +1589,11 @@ err:Workaround_ESP32_P4_ECDSA_DS_900
 
 err:Workaround_ESP32_P4_I2C_308
     a err:Workaround ;
-    err:workaroundSummary "Set I2C_FIFO_ADDR_CFG_EN and I2C_SLV_TX_AUTO_START_EN to 1 and I2C_FIFO_PRT_EN to 0 for the slave.  After configuration, the master must access the slave using the following command sequence: RSTART -> WRITE (slave addr, fifo addr) -> RSTART -> WRITE (slave addr) -> READ (NACK) -> STOP, with only one byte allowed to be read each time." .
+    err:workaroundSummary "Set I2C_FIFO_ADDR_CFG_EN and I2C_SLV_TX_AUTO_START_EN to 1 and I2C_FIFO_PRT_EN to 0 for the slave. After configuration, the master must access the slave using the following command sequence: RSTART -> WRITE (slave addr, fifo addr) -> RSTART -> WRITE (slave addr) -> READ (NACK) -> STOP, with only one byte allowed to be read each time." .
 
 err:Workaround_ESP32_P4_MSPI_749
     a err:Workaround ;
-    err:workaroundSummary "Power-on sequence: The power-on sequence is fixed. If the sequence fails, the system can only rely on the watchdog timeout to reset the chip and perform a “second power-on”. After this second power-on, the flash MSPI module can resume normal operation.  Wake-up sequence: During the Deep-sleep wake-up, the LP memory region remains powered and retains its contents. A small executable program can be" .
+    err:workaroundSummary "Power-on sequence: The power-on sequence is fixed. If the sequence fails, the system can only rely on the watchdog timeout to reset the chip and perform a “second power-on”. After this second power-on, the flash MSPI module can resume normal operation. Wake-up sequence: During the Deep-sleep wake-up, the LP memory region remains powered and retains its contents. A small executable program can be pre-loaded into LP memory before entering sleep. This program should perform two dummy read accesses." .
 
 err:Workaround_ESP32_P4_MSPI_750
     a err:Workaround ;
@@ -1605,11 +1605,11 @@ err:Workaround_ESP32_P4_MSPI_751
 
 err:Workaround_ESP32_P4_RMT_176
     a err:Workaround ;
-    err:workaroundSummary "{IDF_TARGET_SUPPORT_VERSION:default=\"\",esp32s3=\"v5.0\",esp32c6=\"v5.1\",esp32h2=\"v5.1\",esp32p4=\"v5.2\"}  Users are suggested to set RMT_IDLE_OUT_EN_CHn to 1 to only use registers to control the idle level.  This issue has been bypassed since the first ESP-IDF version that supports continuous TX mode ({IDF_TARGET_SUPPORT_VERSION}). In these versions of ESP-IDF, it is configured that the idle level can" .
+    err:workaroundSummary "Users are suggested to set RMT_IDLE_OUT_EN_CHn to 1 to only use registers to control the idle level. This issue has been bypassed since the first ESP-IDF version that supports continuous TX mode (). In these versions of ESP-IDF, it is configured that the idle level can only be controlled by registers." .
 
 err:Workaround_ESP32_P4_RMT_897
     a err:Workaround ;
-    err:workaroundSummary "Use one of the following workarounds.  **Option A: Enable wrap mode**  Set RMT_MEM_TX_WRAP_EN_CHn or RMT_MEM_RX_WRAP_EN_CHm to 1.  - TX: Include an end-marker in the transmitted data, inside the memory block. The end-marker is a pulse code whose period field is 0. For data longer than the memory block, set RMT_TX_LIM_CHn and use the TX threshold interrupt to write new data into the RAM region that" .
+    err:workaroundSummary "Use one of the following workarounds. Option A: Enable wrap mode Set RMT_MEM_TX_WRAP_EN_CHn or RMT_MEM_RX_WRAP_EN_CHm to 1. - TX: Include an end-marker in the transmitted data, inside the memory block. The end-marker is a pulse code whose period field is 0. For data longer than the memory block, set RMT_TX_LIM_CHn and use the TX threshold interrupt to write new data into the RAM region that the transmitter has already read. - RX: After wrap RX mode is enabled, the hardware no longer stops reception or reports an error when the memory is full." .
 
 err:Workaround_ESP32_P4_ROM_764
     a err:Workaround ;
@@ -1617,7 +1617,7 @@ err:Workaround_ESP32_P4_ROM_764
 
 err:Workaround_ESP32_P4_ROM_770
     a err:Workaround ;
-    err:workaroundSummary "- Do not enable Secure Download Mode.  - Alternatively, provide a board-level mechanism to switch between internal and external flash power to ensure the flash is powered during download. Note that continuous external flash power may affect some IDF features, for example, the flash may not be able to power down in sleep mode. Therefore, it is recommended to switch back to internal flash power befo" .
+    err:workaroundSummary "- Do not enable Secure Download Mode. - Alternatively, provide a board-level mechanism to switch between internal and external flash power to ensure the flash is powered during download. Note that continuous external flash power may affect some IDF features, for example, the flash may not be able to power down in sleep mode. Therefore, it is recommended to switch back to internal flash power before entering sleep mode." .
 
 err:Workaround_ESP32_P4_ROM_816
     a err:Workaround ;
@@ -1625,7 +1625,7 @@ err:Workaround_ESP32_P4_ROM_816
 
 err:Workaround_ESP32_RES_3_1
     a err:Workaround ;
-    err:workaroundSummary "To work around the watchdog reset when waking from Deep-sleep, the CPU can execute a program from RTC fast memory. This program must clear the illegal access flag in the cache MMU as follows:   1. Set the PRO_CACHE_MMU_IA_CLR bit in DPORT_PRO_CACHE_CTRL1_REG to 1.  2. Clear this bit.  During initial power-up the spurious watchdog reset cannot be worked around, but ESP32 will boot normally after th" .
+    err:workaroundSummary "To work around the watchdog reset when waking from Deep-sleep, the CPU can execute a program from RTC fast memory. This program must clear the illegal access flag in the cache MMU as follows: 1. Set the PRO_CACHE_MMU_IA_CLR bit in DPORT_PRO_CACHE_CTRL1_REG to 1. 2. Clear this bit. During initial power-up the spurious watchdog reset cannot be worked around, but ESP32 will boot normally after this reset." .
 
 err:Workaround_ESP32_RES_3_4
     a err:Workaround ;
@@ -1633,11 +1633,11 @@ err:Workaround_ESP32_RES_3_4
 
 err:Workaround_ESP32_RES_3_8
     a err:Workaround ;
-    err:workaroundSummary "1. Replace the flash chip with one with a fast start-up time (<800 μs from power-on to ready to read). This works around the issue for both power-on and wake from Deepsleep. 2. When waking from Deep-sleep, this issue is automatically worked around in ESP-IDF v2.0 and newer (the delay to wait can be configured if necessary). In this workaround, the CPU executes from RTC fast memory immediately afte" .
+    err:workaroundSummary "1. Replace the flash chip with one with a fast start-up time (<800 μs from power-on to ready to read). This works around the issue for both power-on and wake from Deepsleep. 2. When waking from Deep-sleep, this issue is automatically worked around in ESP-IDF v2.0 and newer (the delay to wait can be configured if necessary). In this workaround, the CPU executes from RTC fast memory immediately after waking and a delay is added before continuing to read the program from flash." .
 
 err:Workaround_ESP32_RTC_126
     a err:Workaround ;
-    err:workaroundSummary "Users are suggested not to power down RTC peripherals in Light-sleep mode. There will be no impact on power consumption.   This issue has been bypassed in ESP-IDF v4.4 and above." .
+    err:workaroundSummary "Users are suggested not to power down RTC peripherals in Light-sleep mode. There will be no impact on power consumption. This issue has been bypassed in ESP-IDF v4.4 and above." .
 
 err:Workaround_ESP32_S3_ADC_183
     a err:Workaround ;
@@ -1645,27 +1645,27 @@ err:Workaround_ESP32_S3_ADC_183
 
 err:Workaround_ESP32_S3_ANALOG_160
     a err:Workaround ;
-    err:workaroundSummary "Users are suggested to disable such analog power configuration in sleep mode through software.  This issue has been bypassed by disabling the above configuration in ESP-IDF v4.4.2+, v5.0 and above." .
+    err:workaroundSummary "Users are suggested to disable such analog power configuration in sleep mode through software. This issue has been bypassed by disabling the above configuration in ESP-IDF v4.4.2+, v5.0 and above." .
 
 err:Workaround_ESP32_S3_CACHE_126
     a err:Workaround ;
-    err:workaroundSummary "During a cache write-back, it is recommended that users take the following precautions at the same time:  - Disable interrupts on the current CPU, and re-enable them only after the cache write-back has completed. - Enable the cache freeze feature to stop another CPU from accessing the cache.  This issue has been automatically bypassed using the above methods in ESP-IDF v4.4.6+, v5.0.4+, v5.1.1+, v" .
+    err:workaroundSummary "During a cache write-back, it is recommended that users take the following precautions at the same time: - Disable interrupts on the current CPU, and re-enable them only after the cache write-back has completed. - Enable the cache freeze feature to stop another CPU from accessing the cache. This issue has been automatically bypassed using the above methods in ESP-IDF v4.4.6+, v5.0.4+, v5.1.1+, v5.2, and above versions." .
 
 err:Workaround_ESP32_S3_LCD_239
     a err:Workaround ;
-    err:workaroundSummary "Users are suggested to do the following:  - When using the RGB format, avoid configuring LCD_CAM_LCD_CLK_EQU_SYSCLK as 1. - When using the I8080 format:   - try to avoid configuring LCD_CAM_LCD_CLK_EQU_SYSCLK as 1.  - ensure that **ahead_cycle** is larger than 2 if LCD_CAM_LCD_CLK_EQU_SYSCLK has to be set as 1.  This issue has been bypassed through the methods described above in ESP-IDF v4.4.5+, v" .
+    err:workaroundSummary "Users are suggested to do the following: - When using the RGB format, avoid configuring LCD_CAM_LCD_CLK_EQU_SYSCLK as 1. - When using the I8080 format: - try to avoid configuring LCD_CAM_LCD_CLK_EQU_SYSCLK as 1. - ensure that ahead_cycle is larger than 2 if LCD_CAM_LCD_CLK_EQU_SYSCLK has to be set as 1. This issue has been bypassed through the methods described above in ESP-IDF v4.4.5+, v5.0.3+, v5.1 and above." .
 
 err:Workaround_ESP32_S3_RMT_176
     a err:Workaround ;
-    err:workaroundSummary "{IDF_TARGET_SUPPORT_VERSION:default=\"\",esp32s3=\"v5.0\",esp32c6=\"v5.1\",esp32h2=\"v5.1\",esp32p4=\"v5.2\"}  Users are suggested to set RMT_IDLE_OUT_EN_CHn to 1 to only use registers to control the idle level.  This issue has been bypassed since the first ESP-IDF version that supports continuous TX mode ({IDF_TARGET_SUPPORT_VERSION}). In these versions of ESP-IDF, it is configured that the idle level can" .
+    err:workaroundSummary "Users are suggested to set RMT_IDLE_OUT_EN_CHn to 1 to only use registers to control the idle level. This issue has been bypassed since the first ESP-IDF version that supports continuous TX mode (). In these versions of ESP-IDF, it is configured that the idle level can only be controlled by registers." .
 
 err:Workaround_ESP32_S3_RMT_897
     a err:Workaround ;
-    err:workaroundSummary "Use one of the following workarounds.  **Option A: Enable wrap mode**  Set RMT_MEM_TX_WRAP_EN_CHn or RMT_MEM_RX_WRAP_EN_CHm to 1.  - TX: Include an end-marker in the transmitted data, inside the memory block. The end-marker is a pulse code whose period field is 0. For data longer than the memory block, set RMT_TX_LIM_CHn and use the TX threshold interrupt to write new data into the RAM region that" .
+    err:workaroundSummary "Use one of the following workarounds. Option A: Enable wrap mode Set RMT_MEM_TX_WRAP_EN_CHn or RMT_MEM_RX_WRAP_EN_CHm to 1. - TX: Include an end-marker in the transmitted data, inside the memory block. The end-marker is a pulse code whose period field is 0. For data longer than the memory block, set RMT_TX_LIM_CHn and use the TX threshold interrupt to write new data into the RAM region that the transmitter has already read. - RX: After wrap RX mode is enabled, the hardware no longer stops reception or reports an error when the memory is full." .
 
 err:Workaround_ESP32_S3_RTC_126
     a err:Workaround ;
-    err:workaroundSummary "Users are suggested not to power down RTC peripherals in Light-sleep mode. There will be no impact on power consumption.   This issue has been bypassed in ESP-IDF v4.4 and above." .
+    err:workaroundSummary "Users are suggested not to power down RTC peripherals in Light-sleep mode. There will be no impact on power consumption. This issue has been bypassed in ESP-IDF v4.4 and above." .
 
 err:Workaround_ESP32_S3_TOUCH_100
     a err:Workaround ;
@@ -1673,7 +1673,7 @@ err:Workaround_ESP32_S3_TOUCH_100
 
 err:Workaround_ESP32_S3_USBOTG_4289
     a err:Workaround ;
-    err:workaroundSummary "target SoC also supports downloading firmware through USB-Serial-JTAG. Please refer to `USB Serial/JTAG Controller Console <https://docs.espressif.com/projects/esp-idf/zh_CN/latest/esp32s3/api-guides/usb-serial-jtag-console.html>`__." .
+    err:workaroundSummary "also supports downloading firmware through USB-Serial-JTAG. Please refer to USB Serial/JTAG Controller Console_." .
 
 err:Workaround_ESP32_TWAI_3_13_1
     a err:Workaround ;
@@ -1701,7 +1701,7 @@ err:Workaround_ESP32_TWAI_3_13_4
 
 err:Workaround_ESP32_TWAI_3_13_5
     a err:Workaround ;
-    err:workaroundSummary "Users can detect the errata triggering condition (i.e., bit or stuff error in the data or CRC field) by setting the INTERRUPT_BUS_ERR_INT_ENA and checking the ERROR_CODE_CAPTURE_REG when a bus error interrupt occurs. If the errata condition is met, the following workarounds are possible:  - The TWAI controller can transmit a dummy frame with 0 data bytes to reset the controller's internal signals." .
+    err:workaroundSummary "Users can detect the errata triggering condition (i.e., bit or stuff error in the data or CRC field) by setting the INTERRUPT_BUS_ERR_INT_ENA and checking the ERROR_CODE_CAPTURE_REG when a bus error interrupt occurs. If the errata condition is met, the following workarounds are possible: - The TWAI controller can transmit a dummy frame with 0 data bytes to reset the controller's internal signals. It is advisable to select an ID for the dummy frame that can be filtered out by all nodes on the TWAI bus." .
 
 err:Workaround_ESP32_TWAI_3_13_6
     a err:Workaround ;
@@ -1725,12 +1725,12 @@ err:Workaround_ESP32_TWAI_880
 
 err:Workaround_ESP32_UART_3_17
     a err:Workaround ;
-    err:workaroundSummary "When using DPort to read fifo, calculate the real count based on the FIFO read and write offset address. For example:   if (wr_addr > rd_addr) {  len = wr_addr - rd_addr;  } else if (wr_addr < rd_addr){  len = (wr_addr + 128) - rd_addr;  } else {  len = fifo_cnt > 0 ? 128 : 0;  }  In the above code snippet, `wr_addr` represents the FIFO write offset address, `rd_addr` represents the FIFO read offs" .
+    err:workaroundSummary "When using DPort to read fifo, calculate the real count based on the FIFO read and write offset address. For example: if (wr_addr > rd_addr) { len = wr_addr - rd_addr; } else if (wr_addr < rd_addr){ len = (wr_addr + 128) - rd_addr; } else { len = fifo_cnt > 0 ? 128 : 0; } In the above code snippet, `wr_addr` represents the FIFO write offset address, `rd_addr` represents the FIFO read offset address, `fifo_cnt` represents the number of valid bytes in the FIFO, `len` represents the correct number of valid bytes after calculation." .
 
 err:Workaround_ESP32_ULP_3_19
     a err:Workaround ;
-    err:workaroundSummary "If the user wants to utilize the ULP coprocessor and touch sensor functionalities, the RTC_PERIPH must remain powered down in Deep-sleep mode. Note that during this time, the **EXT0** wake-up is not available, as it only operates when RTC_PERIPH is powered up.  Users need to make a trade-off between using the EXT0 wake-up function and the ULP coprocessor and touch sensor functionalities:  - **If t" .
+    err:workaroundSummary "If the user wants to utilize the ULP coprocessor and touch sensor functionalities, the RTC_PERIPH must remain powered down in Deep-sleep mode. Note that during this time, the EXT0 wake-up is not available, as it only operates when RTC_PERIPH is powered up. Users need to make a trade-off between using the EXT0 wake-up function and the ULP coprocessor and touch sensor functionalities: - If the EXT0 wake-up function is needed: The RTC_PERIPH power domain must remain powered up, and the ULP coprocessor and touch sensor functionalities will not be available." .
 
 err:Workaround_ESP32_WDT_3_15
     a err:Workaround ;
-    err:workaroundSummary "When a live lock occurs, software proactively or passively recognizes and unlocks the cache line contention, and then the two cores complete their respective cache operations one after another, following a first-come, first-served policy, to resolve the live lock. The detailed process is as follows:  1. If the live lock occurs when the instructions executed by the two cores are not in the critical" .
+    err:workaroundSummary "When a live lock occurs, software proactively or passively recognizes and unlocks the cache line contention, and then the two cores complete their respective cache operations one after another, following a first-come, first-served policy, to resolve the live lock. The detailed process is as follows: 1. If the live lock occurs when the instructions executed by the two cores are not in the critical section of the code, the various types of system interruptions will proactively release the cache line competition and resolve the live lock. 2." .

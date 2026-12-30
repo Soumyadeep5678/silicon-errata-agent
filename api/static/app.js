@@ -176,6 +176,14 @@
 
   els.clearBtn.addEventListener("click", () => {
     els.queryInput.value = "";
+    els.socSelect.value = "";
+    clearEl(els.revSelect);
+    const placeholder = el("option", "", "Select revision...");
+    placeholder.value = "";
+    els.revSelect.appendChild(placeholder);
+    els.revSelect.disabled = true;
+    els.periphSelect.value = "";
+    els.includeGithub.checked = false;
     hideError();
     els.resultContent.classList.add("hidden");
     els.emptyState.classList.remove("hidden");
@@ -215,7 +223,19 @@
     }
   }
 
-  function renderErrataCard(item, isBoundary) {
+  function parseRevTuple(revStr) {
+    const m = /^v(\d+)\.(\d+)$/i.exec(String(revStr || "").trim());
+    return m ? [Number(m[1]), Number(m[2])] : null;
+  }
+
+  function compareRev(a, b) {
+    const ta = parseRevTuple(a);
+    const tb = parseRevTuple(b);
+    if (!ta || !tb) return 0;
+    return ta[0] !== tb[0] ? ta[0] - tb[0] : ta[1] - tb[1];
+  }
+
+  function renderErrataCard(item, isBoundary, targetResolvedRev) {
     const card = el("article", "record-card");
     const head = el("div", "record-card-head");
     head.appendChild(el("span", "record-code", item.errata_code));
@@ -230,9 +250,23 @@
     card.appendChild(head);
     card.appendChild(el("h4", "record-title", item.title));
 
-    const revText = isBoundary
-      ? `Previously affected: ${(item.affected_revisions || []).join(", ") || "earlier revisions"}`
-      : `Affected revision(s): ${(item.affected_revisions || []).join(", ")}`;
+    const revs = item.affected_revisions || [];
+    let revText;
+    if (isBoundary && targetResolvedRev && revs.length > 0) {
+      const allLater = revs.every((r) => compareRev(r, targetResolvedRev) > 0);
+      const allEarlier = revs.every((r) => compareRev(r, targetResolvedRev) < 0);
+      if (allLater) {
+        revText = `Introduced in later revision(s): ${revs.join(", ")}`;
+      } else if (allEarlier) {
+        revText = `Fixed before ${targetResolvedRev} (previously affected: ${revs.join(", ")})`;
+      } else {
+        revText = `Affects other revision(s): ${revs.join(", ")}`;
+      }
+    } else if (isBoundary) {
+      revText = `Affects other revision(s): ${revs.join(", ") || "other revisions"}`;
+    } else {
+      revText = `Affected revision(s): ${revs.join(", ")}`;
+    }
     card.appendChild(el("p", "record-body", revText));
 
     const href = safeHref(item.source_url);
@@ -290,7 +324,9 @@
     clearEl(els.boundaryList);
     const boundary = rep.not_affected_errata || [];
     els.boundarySection.classList.toggle("hidden", boundary.length === 0);
-    boundary.forEach((item) => els.boundaryList.appendChild(renderErrataCard(item, true)));
+    boundary.forEach((item) =>
+      els.boundaryList.appendChild(renderErrataCard(item, true, rep.resolved_revision))
+    );
 
     // Driver issues
     clearEl(els.driverList);

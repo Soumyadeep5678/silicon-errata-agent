@@ -4,10 +4,10 @@ Evaluated on **90 real Espressif errata records** across 6 SoCs (`29` ground-tru
 
 | Chunker | Embedder | Chunks | Recall@3 | Recall@5 | MRR | p50 (ms) | p95 (ms) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `fixed-token(256,50)` | `char-ngram-hash-384` | 50 | 41.4% | 44.8% | 0.254 | 0.77 | 1.23 |
-| `fixed-token(256,50)` | `tech-bm25-hybrid-512` | 50 | 31.0% | 34.5% | 0.214 | 0.75 | 1.28 |
-| `structure-aware-section` | `char-ngram-hash-384` | 180 | 96.5% | 96.5% | 0.914 | 1.99 | 3.75 |
-| `structure-aware-section` | `tech-bm25-hybrid-512` | 180 | 96.5% | 96.5% | 0.948 | 2.31 | 4.18 |
+| `fixed-token(256,50)` | `char-ngram-hash-384` | 50 | 37.9% | 44.8% | 0.251 | 0.89 | 1.38 |
+| `fixed-token(256,50)` | `tech-bm25-hybrid-512` | 50 | 34.5% | 34.5% | 0.218 | 0.75 | 1.31 |
+| `structure-aware-section` | `char-ngram-hash-384` | 180 | 96.5% | 96.5% | 0.914 | 2.08 | 6.67 |
+| `structure-aware-section` | `tech-bm25-hybrid-512` | 180 | 96.5% | 96.5% | 0.948 | 2.30 | 4.16 |
 
 ## Key Takeaway
 

@@ -177,12 +177,17 @@ def _slug(value: str) -> str:
 def _clean_rst_text(text: str) -> str:
     """Strip common Sphinx/RST markup into clean readable prose."""
     cleaned = text
+    # Strip Sphinx substitution macros like {IDF_TARGET_SUPPORT_VERSION:default="",...}
+    cleaned = re.sub(r"\{IDF_TARGET_[A-Z0-9_]+(?::[^}]*)?\}", "", cleaned)
+    # Convert RST external links `label <https://...>`_ to plain label
+    cleaned = re.sub(r"`([^`<]+?)\s*<https?://[^>]+>`_", r"\1", cleaned)
     cleaned = re.sub(r":doc:`([^`]+)`", lambda m: m.group(1).split("/")[-1], cleaned)
     cleaned = re.sub(r":bdg-[a-z]+:`([^`]+)`", r"\1", cleaned)
     cleaned = re.sub(r":sup:`[^`]+`", "", cleaned)
     cleaned = re.sub(r":ref:`([^`]+)`", r"\1", cleaned)
     cleaned = re.sub(r"``([^`]+)``", r"`\1`", cleaned)
-    cleaned = re.sub(r"\{IDF_TARGET_NAME\}", "target SoC", cleaned)
+    cleaned = re.sub(r"\*\*([^*]+)\*\*", r"\1", cleaned)
+    cleaned = cleaned.replace("\\|", "|")
     cleaned = re.sub(r"\.\.\s+flat-table::.*?(?=\n\S|\Z)", " ", cleaned, flags=re.DOTALL)
     cleaned = re.sub(r"\.\.\s+code-block::[^\n]*\n", "\n", cleaned)
     cleaned = re.sub(r"\.\.\s+note::\s*", "Note: ", cleaned)
@@ -192,6 +197,18 @@ def _clean_rst_text(text: str) -> str:
     cleaned = re.sub(r"[ \t]+", " ", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
+
+
+def _truncate_sentence(text: str, max_chars: int = 560) -> str:
+    """Truncate prose cleanly at a sentence boundary rather than mid-word."""
+    compact = re.sub(r"\s+", " ", text).strip()
+    if len(compact) <= max_chars:
+        return compact
+    window = compact[:max_chars]
+    last_period = window.rfind(". ")
+    if last_period >= max_chars // 2:
+        return window[: last_period + 1].strip()
+    return window.rsplit(" ", 1)[0].rstrip(",;:") + "..."
 
 
 def _extract_sections(rst_text: str, soc_slug: str) -> tuple[str, str, str, str, str]:
@@ -544,7 +561,7 @@ def build_rdf_graph(records: list[ErrataRecord]) -> RDFGraph:
 
         wa_uri = ERR_NS[f"Workaround_{_slug(rec.soc)}_{_slug(rec.errata_code)}"]
         graph.add((wa_uri, rdf_type, ERR_NS.Workaround))
-        wa_summary = rec.workaround_text.replace("\n", " ")[:400].strip()
+        wa_summary = _truncate_sentence(rec.workaround_text, 560)
         graph.add((wa_uri, ERR_NS.workaroundSummary, Literal(wa_summary, datatype=XSD_STRING)))
         graph.add((err_uri, ERR_NS.hasWorkaround, wa_uri))
 

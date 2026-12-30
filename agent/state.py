@@ -59,6 +59,7 @@ class ErrataAgentState(TypedDict, total=False):
     guard_reason: str | None
     parsed_soc: str | None
     parsed_revision: str | None
+    parsed_revisions: list[str]
     resolved_revision: str | None
     parsed_peripheral: str | None
     parsed_errata_id: str | None

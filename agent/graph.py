@@ -139,10 +139,14 @@ class ErrataAgentWorkflow:
         include_gh = bool(state.get("include_github", False)) or bool(
             parsed.get("needs_github", False)
         )
+        revisions_list = [str(r) for r in parsed.get("revisions", []) if r]
+        if not revisions_list and parsed.get("revision"):
+            revisions_list = [str(parsed["revision"])]
         updated: ErrataAgentState = {
             **state,
             "parsed_soc": parsed.get("soc"),
             "parsed_revision": parsed.get("revision"),
+            "parsed_revisions": revisions_list,
             "parsed_peripheral": parsed.get("peripheral"),
             "parsed_errata_id": parsed.get("errata_id"),
             "needs_github": include_gh,
@@ -158,6 +162,7 @@ class ErrataAgentWorkflow:
             output_summary={
                 "soc": updated["parsed_soc"],
                 "revision": updated["parsed_revision"],
+                "revisions": revisions_list,
                 "peripheral": updated["parsed_peripheral"],
                 "errata_id": updated["parsed_errata_id"],
                 "needs_github": include_gh,
@@ -191,23 +196,52 @@ class ErrataAgentWorkflow:
         t0 = time.perf_counter()
         soc = state.get("parsed_soc") or ""
         rev = state.get("parsed_revision") or ""
+        revisions = state.get("parsed_revisions", [])
         periph = state.get("parsed_peripheral")
         query = state.get("sanitized_query", "")
 
+        calls: dict[str, Any] = {
+            "query_errata_graph": lambda: self.mcp.query_errata_graph(
+                soc=soc, revision=rev, peripheral=periph
+            ),
+            "search_workaround_docs": lambda: self.mcp.search_workaround_docs(
+                query=query, soc=soc, top_k=4
+            ),
+        }
+        compare_rev: str | None = revisions[1] if len(revisions) >= 2 else None
+        if compare_rev:
+            calls["compare_errata_graph"] = lambda: self.mcp.query_errata_graph(
+                soc=soc, revision=compare_rev, peripheral=periph
+            )
+
         data_map, errors = await self.tool_caller.call_parallel(
-            {
-                "query_errata_graph": lambda: self.mcp.query_errata_graph(
-                    soc=soc, revision=rev, peripheral=periph
-                ),
-                "search_workaround_docs": lambda: self.mcp.search_workaround_docs(
-                    query=query, soc=soc, top_k=4
-                ),
-            },
+            calls,
             current_step=state.get("step_count", 0),
         )
-        sparql_facts = data_map.get("query_errata_graph", {})
+        sparql_facts = dict(data_map.get("query_errata_graph", {}))
         rag_chunks = data_map.get("search_workaround_docs", {}).get("chunks", [])
         all_errors = [*state.get("tool_errors", []), *errors]
+
+        # Short-circuit RAG evidence when ontology revision validation fails (avoid noisy abstentions)
+        if not sparql_facts.get("soc_exists", False) or not sparql_facts.get(
+            "revision_exists", False
+        ):
+            rag_chunks = []
+
+        # Attach structured multi-revision comparison diff when 2 revisions were queried
+        if compare_rev and "compare_errata_graph" in data_map:
+            comp_facts = data_map["compare_errata_graph"]
+            if comp_facts.get("revision_exists"):
+                codes_a = {e["errata_code"] for e in sparql_facts.get("affected_errata", [])}
+                codes_b = {e["errata_code"] for e in comp_facts.get("affected_errata", [])}
+                sparql_facts["comparison"] = {
+                    "source_revision": rev,
+                    "target_revision": compare_rev,
+                    "resolved_revision": comp_facts.get("resolved_revision"),
+                    "resolved_when_migrating": sorted(codes_a - codes_b),
+                    "introduced_in_target": sorted(codes_b - codes_a),
+                    "still_affected": sorted(codes_a & codes_b),
+                }
 
         updated: ErrataAgentState = {
             **state,
@@ -222,7 +256,12 @@ class ErrataAgentWorkflow:
             node="hybrid_retrieve",
             status="PARTIAL_ERROR" if errors else "OK",
             started_at=t0,
-            input_summary={"soc": soc, "revision": rev, "peripheral": periph},
+            input_summary={
+                "soc": soc,
+                "revision": rev,
+                "compare_revision": compare_rev,
+                "peripheral": periph,
+            },
             output_summary={
                 "resolved_revision": updated["resolved_revision"],
                 "affected_count": len(sparql_facts.get("affected_errata", [])),
@@ -275,9 +314,49 @@ class ErrataAgentWorkflow:
         t0 = time.perf_counter()
         soc = state.get("parsed_soc") or ""
         periph = state.get("parsed_peripheral")
+        errata_id = state.get("parsed_errata_id")
+        affected = state.get("sparql_facts", {}).get("affected_errata", [])
+
+        # If a specific errata_id was queried and is NOT affected on this revision, do not attach unrelated issues
+        if errata_id:
+            target_code = errata_id.upper()
+            matching = [e for e in affected if str(e.get("errata_code", "")).upper() == target_code]
+            if not matching:
+                updated_skip: ErrataAgentState = {
+                    **state,
+                    "github_issues": [],
+                    "step_count": state.get("step_count", 0) + 1,
+                }
+                updated_skip["trace_log"] = append_trace(
+                    state,
+                    node="github_verify",
+                    status="SKIPPED",
+                    started_at=t0,
+                    input_summary={"soc": soc, "errata_id": errata_id},
+                    output_summary={"issues_found": 0, "reason": "target_errata_not_affected"},
+                )
+                return updated_skip
+            if not periph:
+                periph = str(matching[0].get("peripheral", ""))
+
         if not periph:
-            affected = state.get("sparql_facts", {}).get("affected_errata", [])
-            periph = affected[0]["peripheral"] if affected else "GENERAL"
+            if affected:
+                periph = str(affected[0].get("peripheral", ""))
+            else:
+                updated_empty: ErrataAgentState = {
+                    **state,
+                    "github_issues": [],
+                    "step_count": state.get("step_count", 0) + 1,
+                }
+                updated_empty["trace_log"] = append_trace(
+                    state,
+                    node="github_verify",
+                    status="SKIPPED",
+                    started_at=t0,
+                    input_summary={"soc": soc, "peripheral": None},
+                    output_summary={"issues_found": 0, "reason": "no_affected_peripheral"},
+                )
+                return updated_empty
 
         data_map, errors = await self.tool_caller.call_parallel(
             {
