@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from knowledge.rag_store import DEFAULT_SNAPSHOT_PATH, load_corpus_sha
 from knowledge.rdf_engine import (
     ERR_NS,
     Literal,
@@ -197,6 +198,9 @@ class ErrataGraphStore:
         self.schema_path = schema_path
         self.data_path = data_path
         self.shapes_path = shapes_path
+        self.corpus_sha: str = (
+            load_corpus_sha(DEFAULT_SNAPSHOT_PATH) if DEFAULT_SNAPSHOT_PATH.exists() else "unknown"
+        )
         self.graph: RDFGraph = load_ontology_graphs(schema_path, data_path)
         self.shapes_graph: RDFGraph = RDFGraph().parse(shapes_path)
         self._soc_revs: dict[str, dict[str, URIRef]] = {}

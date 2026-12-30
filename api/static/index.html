@@ -30,6 +30,7 @@
         <span class="metric-chip"><strong id="stat-records">--</strong> errata</span>
         <span class="metric-chip"><strong id="stat-socs">--</strong> SoCs</span>
         <span class="metric-chip"><strong id="stat-triples">--</strong> facts</span>
+        <span class="metric-chip">commit <strong id="stat-sha">--</strong></span>
         <span class="status-dot-wrap" id="ready-indicator">
           <span class="status-dot" aria-hidden="true"></span>
           <span id="ready-label">Checking</span>
@@ -39,6 +40,8 @@
   </header>
 
   <main class="container workspace">
+    <div id="mode-banner" class="mode-banner hidden" role="status"></div>
+
     <section class="panel query-panel" aria-labelledby="query-heading">
       <div class="panel-head">
         <h2 id="query-heading">Board Target Specification</h2>

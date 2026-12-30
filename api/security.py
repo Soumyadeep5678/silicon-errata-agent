@@ -13,8 +13,35 @@ import os
 import re
 import threading
 import time
+import uuid
 from collections import deque
+from contextvars import ContextVar, Token
 from typing import Any
+
+TRACE_ID_CTX: ContextVar[str] = ContextVar("trace_id", default="")
+TRACEPARENT_RE = re.compile(r"^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$", re.I)
+
+
+def parse_or_generate_trace_id(traceparent_header: str | None = None) -> str:
+    """Extract W3C 32-hex OpenTelemetry ``trace_id`` from ``traceparent`` or generate a new one."""
+    if traceparent_header:
+        m = TRACEPARENT_RE.match(traceparent_header.strip())
+        if m and m.group(1) != "0" * 32:
+            return m.group(1).lower()
+    return uuid.uuid4().hex
+
+
+def bind_trace_id(trace_id: str) -> Token[str]:
+    return TRACE_ID_CTX.set(trace_id)
+
+
+def reset_trace_id(token: Token[str]) -> None:
+    TRACE_ID_CTX.reset(token)
+
+
+def get_current_trace_id() -> str:
+    return TRACE_ID_CTX.get()
+
 
 # Zero 'unsafe-inline' — all styles and scripts live in external /static/* assets
 SECURITY_HEADERS: dict[str, str] = {
@@ -66,6 +93,9 @@ class RedactingJSONFormatter(logging.Formatter):
             "logger": record.name,
             "message": redact_secrets(record.getMessage()),
         }
+        active_trace = TRACE_ID_CTX.get()
+        if active_trace:
+            payload["trace_id"] = active_trace
         extra = getattr(record, "structured_fields", None)
         if isinstance(extra, dict):
             for k, v in extra.items():

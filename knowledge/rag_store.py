@@ -13,6 +13,7 @@ import re
 import time
 from array import array
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -151,10 +152,20 @@ class TechnicalBM25HybridEmbedder:
         return _l2_normalize(vec)
 
 
-def load_snapshot_records(snapshot_path: Path = DEFAULT_SNAPSHOT_PATH) -> list[dict[str, Any]]:
+def load_snapshot_payload(snapshot_path: Path = DEFAULT_SNAPSHOT_PATH) -> dict[str, Any]:
     payload: dict[str, Any] = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    return payload
+
+
+def load_snapshot_records(snapshot_path: Path = DEFAULT_SNAPSHOT_PATH) -> list[dict[str, Any]]:
+    payload = load_snapshot_payload(snapshot_path)
     records: list[dict[str, Any]] = payload["records"]
     return records
+
+
+def load_corpus_sha(snapshot_path: Path = DEFAULT_SNAPSHOT_PATH) -> str:
+    payload = load_snapshot_payload(snapshot_path)
+    return str(payload.get("doc_commit_sha", "unknown"))
 
 
 class FixedTokenChunker:
@@ -372,18 +383,107 @@ class ChromaVectorStoreAdapter:
         return hits
 
 
-class PgVectorStoreAdapter:
-    """Optional PostgreSQL pgvector adapter descriptor for docker-compose / production."""
+_SAFE_PG_IDENT_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$")
 
-    def __init__(self, dsn: str, table_name: str = "errata_chunks") -> None:
+
+class PgVectorStoreAdapter:
+    """Parameterized PostgreSQL ``pgvector`` adapter using cosine distance (``<=>``)."""
+
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        embedder: TextEmbedder | None = None,
+        table_name: str = "errata_chunks",
+        connect_fn: Callable[[str], Any] | None = None,
+    ) -> None:
+        if not _SAFE_PG_IDENT_RE.fullmatch(table_name):
+            raise ValueError(f"Invalid SQL identifier for pgvector table: {table_name!r}")
         self.dsn = dsn
         self.table_name = table_name
+        self.embedder: TextEmbedder = embedder or TechnicalBM25HybridEmbedder(dim=512)
+        self._connect_fn = connect_fn
+        self._chunk_count = 0
+
+    def _connect(self) -> Any:
+        if self._connect_fn is not None:
+            return self._connect_fn(self.dsn)
+        import psycopg
+
+        return psycopg.connect(self.dsn)
+
+    @staticmethod
+    def _format_vector(vec: array[float]) -> str:
+        return "[" + ",".join(f"{v:.6f}" for v in vec) + "]"
+
+    @property
+    def chunk_count(self) -> int:
+        return self._chunk_count
+
+    def ensure_schema(self, conn: Any) -> None:
+        dim = self.embedder.dim
+        ddl_ext = "CREATE EXTENSION IF NOT EXISTS vector"
+        ddl_tbl = (
+            f"CREATE TABLE IF NOT EXISTS {self.table_name} ("
+            "chunk_id TEXT PRIMARY KEY, "
+            "errata_id TEXT NOT NULL, "
+            "errata_code TEXT NOT NULL, "
+            "soc TEXT NOT NULL, "
+            "peripheral TEXT NOT NULL, "
+            "section TEXT NOT NULL, "
+            "content TEXT NOT NULL, "
+            "source_url TEXT NOT NULL, "
+            "affected_revisions JSONB NOT NULL, "
+            "fixed_in_revision TEXT, "
+            f"embedding vector({dim}) NOT NULL)"
+        )
+        ddl_idx = (
+            f"CREATE INDEX IF NOT EXISTS idx_{self.table_name}_soc_periph "
+            f"ON {self.table_name} (soc, peripheral)"
+        )
+        with conn.cursor() as cur:
+            cur.execute(ddl_ext)
+            cur.execute(ddl_tbl)
+            cur.execute(ddl_idx)
+        conn.commit()
 
     def index(self, chunks: list[RagChunk]) -> None:
-        del chunks
-        raise NotImplementedError(
-            "Install psycopg[binary] and provision pgvector extension to enable PgVectorStoreAdapter."
+        self.embedder.fit([c.text for c in chunks])
+        upsert_sql = (
+            f"INSERT INTO {self.table_name} ("  # noqa: S608
+            "chunk_id, errata_id, errata_code, soc, peripheral, section, "
+            "content, source_url, affected_revisions, fixed_in_revision, embedding"
+            ") VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector) "
+            "ON CONFLICT (chunk_id) DO UPDATE SET "
+            "content = EXCLUDED.content, "
+            "source_url = EXCLUDED.source_url, "
+            "affected_revisions = EXCLUDED.affected_revisions, "
+            "fixed_in_revision = EXCLUDED.fixed_in_revision, "
+            "embedding = EXCLUDED.embedding"
         )
+        with self._connect() as conn:
+            self.ensure_schema(conn)
+            with conn.cursor() as cur:
+                for c in chunks:
+                    vec_str = self._format_vector(self.embedder.embed(c.text))
+                    cur.execute(
+                        upsert_sql,
+                        (
+                            c.chunk_id,
+                            c.errata_id,
+                            c.errata_code,
+                            c.soc,
+                            c.peripheral,
+                            c.section,
+                            c.text,
+                            c.source_url,
+                            json.dumps(list(c.affected_revisions)),
+                            c.fixed_in_revision,
+                            vec_str,
+                        ),
+                    )
+            conn.commit()
+        self._chunk_count = len(chunks)
 
     def search(
         self,
@@ -392,26 +492,83 @@ class PgVectorStoreAdapter:
         peripheral: str | None = None,
         top_k: int = 4,
     ) -> list[RetrievalHit]:
-        del query, soc, peripheral, top_k
-        raise NotImplementedError(
-            "Install psycopg[binary] and provision pgvector extension to enable PgVectorStoreAdapter."
+        capped_k = max(1, min(int(top_k), 8))
+        vec_literal = self._format_vector(self.embedder.embed(query))
+
+        clauses: list[str] = []
+        filter_params: list[Any] = []
+        if soc:
+            clauses.append("UPPER(soc) = %s")
+            filter_params.append(soc.upper())
+        if peripheral:
+            clauses.append("UPPER(peripheral) = %s")
+            filter_params.append(peripheral.upper())
+        where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+
+        select_sql = (
+            "SELECT chunk_id, errata_id, errata_code, soc, peripheral, section, "  # noqa: S608
+            "content, source_url, affected_revisions, fixed_in_revision, "
+            "1.0 - (embedding <=> %s::vector) AS similarity "
+            f"FROM {self.table_name} "
+            f"{where_sql} "
+            "ORDER BY embedding <=> %s::vector ASC "
+            "LIMIT %s"
         )
+        params: tuple[Any, ...] = (vec_literal, *filter_params, vec_literal, capped_k)
+
+        hits: list[RetrievalHit] = []
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(select_sql, params)
+            rows = cur.fetchall()
+            for row in rows:
+                raw_revs = row[8]
+                if isinstance(raw_revs, str):
+                    revs_tuple = tuple(str(x) for x in json.loads(raw_revs))
+                elif isinstance(raw_revs, list):
+                    revs_tuple = tuple(str(x) for x in raw_revs)
+                else:
+                    revs_tuple = ()
+                hits.append(
+                    RetrievalHit(
+                        chunk=RagChunk(
+                            chunk_id=str(row[0]),
+                            errata_id=str(row[1]),
+                            errata_code=str(row[2]),
+                            soc=str(row[3]),
+                            peripheral=str(row[4]),
+                            section=str(row[5]),
+                            text=str(row[6]),
+                            source_url=str(row[7]),
+                            affected_revisions=revs_tuple,
+                            fixed_in_revision=str(row[9]) if row[9] is not None else None,
+                        ),
+                        score=round(max(0.0, float(row[10])), 4),
+                    )
+                )
+        return hits
 
 
 class ErrataRAGStore:
     """Default production RAG facade using structure-aware chunking + hybrid BM25 embeddings."""
 
-    def __init__(self, snapshot_path: Path = DEFAULT_SNAPSHOT_PATH) -> None:
-        self.records = load_snapshot_records(snapshot_path)
+    def __init__(
+        self,
+        snapshot_path: Path = DEFAULT_SNAPSHOT_PATH,
+        *,
+        backend: VectorStoreBackend | None = None,
+    ) -> None:
+        payload = load_snapshot_payload(snapshot_path)
+        self.corpus_sha: str = str(payload.get("doc_commit_sha", "unknown"))
+        self.records: list[dict[str, Any]] = payload["records"]
         self.chunker = StructureAwareErrataChunker()
         self.embedder = TechnicalBM25HybridEmbedder(dim=512)
-        self.backend = InMemoryHybridVectorStore(self.embedder)
+        self.backend: Any = backend or InMemoryHybridVectorStore(self.embedder)
         self.chunks = self.chunker.chunk(self.records)
         self.backend.index(self.chunks)
 
     @property
     def chunk_count(self) -> int:
-        return self.backend.chunk_count
+        return int(getattr(self.backend, "chunk_count", len(self.chunks)))
 
     def search(
         self,

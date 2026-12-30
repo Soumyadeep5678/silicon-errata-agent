@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
 from agent.state import ErrataAgentState, TraceEntry
+from api.security import get_current_trace_id
 from mcp_server.server import ToolResponse
 
 RouteT = TypeVar("RouteT", bound=str)
@@ -34,6 +35,7 @@ def append_trace(
         node=node,
         status=status,
         latency_ms=latency_ms,
+        trace_id=state.get("trace_id", "") or get_current_trace_id(),
         input_summary=input_summary,
         output_summary=output_summary,
     ).to_dict()

@@ -42,6 +42,7 @@ class TraceEntry:
     node: str
     status: str
     latency_ms: float
+    trace_id: str = ""
     input_summary: dict[str, Any] = field(default_factory=dict)
     output_summary: dict[str, Any] = field(default_factory=dict)
 
@@ -52,6 +53,7 @@ class TraceEntry:
 class ErrataAgentState(TypedDict, total=False):
     """Typed LangGraph state shared across every workflow node."""
 
+    trace_id: str
     query: str
     sanitized_query: str
     include_github: bool
@@ -75,6 +77,10 @@ class ErrataAgentState(TypedDict, total=False):
     repair_attempts: int
     step_count: int
     token_budget_used: int
+    effective_llm_mode: str
+    llm_fallback: bool
+    fallback_reason: str | None
+    daily_budget_tripped: bool
     final_report: dict[str, Any]
     trace_log: list[dict[str, Any]]
 

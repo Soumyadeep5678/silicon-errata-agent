@@ -21,6 +21,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from knowledge.cache import BoundedTTLCache
 from knowledge.graph_store import ErrataGraphStore, normalize_peripheral, normalize_soc
 from knowledge.rag_store import ErrataRAGStore
 from mcp_server.auth import (
@@ -163,6 +164,20 @@ class ErrataMCPServer:
             name: CircuitBreaker(failure_threshold=3, recovery_timeout_s=30.0)
             for name in self.TOOL_NAMES
         }
+        ontology_ttl = float(os.environ.get("ONTOLOGY_CACHE_TTL_S", "21600"))
+        github_ttl = float(os.environ.get("GITHUB_CACHE_TTL_S", "3600"))
+        self.ontology_cache: BoundedTTLCache[tuple[str, ...], dict[str, Any]] = BoundedTTLCache(
+            max_entries=512,
+            ttl_seconds=ontology_ttl,
+        )
+        self.github_cache: BoundedTTLCache[tuple[str, str, int], dict[str, Any]] = BoundedTTLCache(
+            max_entries=256,
+            ttl_seconds=github_ttl,
+        )
+
+    @property
+    def corpus_sha(self) -> str:
+        return self.rag_store.corpus_sha
 
     def list_tools(self) -> list[dict[str, Any]]:
         """Return MCP tool catalog with read-only annotations and parameter bounds."""
@@ -212,8 +227,19 @@ class ErrataMCPServer:
         if auth_err:
             return ToolResponse(ok=False, tool_name=tool_name, error=auth_err)
 
+        cache_key = (
+            self.corpus_sha,
+            "query_errata",
+            soc.strip().upper(),
+            revision.strip().lower(),
+            (peripheral or "").strip().upper(),
+        )
+        cached = self.ontology_cache.get(cache_key)
+        if cached is not None:
+            return ToolResponse(ok=True, tool_name=tool_name, data=cached)
+
         try:
-            data = self.graph_store.query_errata(soc=soc, revision=revision, peripheral=peripheral)
+            data = await asyncio.to_thread(self.graph_store.query_errata, soc, revision, peripheral)
         except ValueError as exc:
             return ToolResponse(
                 ok=False,
@@ -230,6 +256,7 @@ class ErrataMCPServer:
         cap_err = enforce_response_size_cap(encoded, tool_name=tool_name)
         if cap_err:
             return ToolResponse(ok=False, tool_name=tool_name, error=cap_err)
+        self.ontology_cache.set(cache_key, data)
         return ToolResponse(ok=True, tool_name=tool_name, data=data)
 
     async def search_workaround_docs(
@@ -266,7 +293,9 @@ class ErrataMCPServer:
                 data={"soc": canonical_soc, "top_k": capped_k, "chunks": []},
             )
 
-        chunks = self.rag_store.search(query=cleaned_q, soc=canonical_soc, top_k=capped_k)
+        chunks = await asyncio.to_thread(
+            self.rag_store.search, cleaned_q, canonical_soc, None, capped_k
+        )
         payload = {"soc": canonical_soc, "top_k": capped_k, "chunks": chunks}
         cap_err = enforce_response_size_cap(
             json.dumps(payload).encode("utf-8"), tool_name=tool_name
@@ -286,8 +315,13 @@ class ErrataMCPServer:
         if auth_err:
             return ToolResponse(ok=False, tool_name=tool_name, error=auth_err)
 
+        cache_key = (self.corpus_sha, "matrix", errata_id.strip().upper())
+        cached = self.ontology_cache.get(cache_key)
+        if cached is not None:
+            return ToolResponse(ok=True, tool_name=tool_name, data=cached)
+
         try:
-            data = self.graph_store.get_revision_matrix(errata_id=errata_id)
+            data = await asyncio.to_thread(self.graph_store.get_revision_matrix, errata_id)
         except ValueError as exc:
             return ToolResponse(
                 ok=False,
@@ -299,6 +333,7 @@ class ErrataMCPServer:
                     tool_name=tool_name,
                 ),
             )
+        self.ontology_cache.set(cache_key, data)
         return ToolResponse(ok=True, tool_name=tool_name, data=data)
 
     async def fetch_github_driver_issues(
@@ -332,19 +367,23 @@ class ErrataMCPServer:
         if ssrf_err is not None:
             return ToolResponse(ok=False, tool_name=tool_name, error=ssrf_err)
 
+        gh_cache_key = (canonical_soc, canonical_periph, capped_limit)
+        if override_url is None:
+            cached_gh = self.github_cache.get(gh_cache_key)
+            if cached_gh is not None:
+                return ToolResponse(ok=True, tool_name=tool_name, data=cached_gh)
+
         # Deterministic offline mode (default in pytest/CI & unkeyed deployments)
         if self.offline_github and override_url is None:
             issues = OFFLINE_GITHUB_ISSUES.get((canonical_soc, canonical_periph), [])[:capped_limit]
-            return ToolResponse(
-                ok=True,
-                tool_name=tool_name,
-                data={
-                    "soc": canonical_soc,
-                    "peripheral": canonical_periph,
-                    "source": "offline_snapshot",
-                    "issues": issues,
-                },
-            )
+            offline_data = {
+                "soc": canonical_soc,
+                "peripheral": canonical_periph,
+                "source": "offline_snapshot",
+                "issues": issues,
+            }
+            self.github_cache.set(gh_cache_key, offline_data)
+            return ToolResponse(ok=True, tool_name=tool_name, data=offline_data)
 
         headers = {
             "Accept": "application/vnd.github+json",
@@ -391,6 +430,8 @@ class ErrataMCPServer:
         )
         if err is not None:
             return ToolResponse(ok=False, tool_name=tool_name, error=err)
+        if data is not None and override_url is None:
+            self.github_cache.set(gh_cache_key, data)
         return ToolResponse(ok=True, tool_name=tool_name, data=data)
 
 

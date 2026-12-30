@@ -8,8 +8,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import urllib.error
 import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from agent.prompts import (
@@ -17,10 +21,14 @@ from agent.prompts import (
     SYSTEM_SYNTHESIZE_REPORT,
     build_delimited_synthesis_payload,
 )
+from api.security import configure_logger, get_current_trace_id
 from knowledge.graph_store import PERIPHERAL_ALIASES, SOC_ALIASES
 
 MAX_TOKEN_BUDGET = 8192
+DEFAULT_DAILY_TOKEN_BUDGET = 500_000
 GEMINI_MODEL = "gemini-2.5-flash"
+
+llm_logger = configure_logger("silicon_errata_llm")
 
 SOC_PATTERN = re.compile(
     r"\b(ESP32[\-\s]?(?:C3|S3|P4|C6|H2|C2|C5|S2)|ESP32|ESP\d{2}[\-]?[A-Z0-9]+)\b", re.I
@@ -41,8 +49,90 @@ PERIPHERAL_SCAN_ORDER: tuple[str, ...] = tuple(
 )
 
 
+@dataclass(frozen=True)
+class LLMExecutionMeta:
+    """Per-call LLM execution telemetry surfacing silent fallbacks and daily budget trips."""
+
+    effective_mode: str
+    llm_fallback: bool
+    fallback_reason: str | None
+    daily_budget_tripped: bool
+    daily_tokens_used: int
+    daily_token_limit: int
+
+
+class DailyTokenBudgetBreaker:
+    """Thread-safe daily UTC token budget circuit breaker preventing runaway LLM billing."""
+
+    def __init__(
+        self,
+        daily_token_limit: int | None = None,
+        *,
+        day_fn: Callable[[], str] | None = None,
+    ) -> None:
+        raw_limit = (
+            daily_token_limit
+            if daily_token_limit is not None
+            else int(os.environ.get("DAILY_LLM_TOKEN_BUDGET", str(DEFAULT_DAILY_TOKEN_BUDGET)))
+        )
+        self.daily_token_limit = max(0, raw_limit)
+        self._day_fn = day_fn or (lambda: datetime.now(UTC).strftime("%Y-%m-%d"))
+        self._lock = threading.Lock()
+        self._current_day = self._day_fn()
+        self._tokens_used = 0
+
+    def _rollover_unlocked(self) -> None:
+        today = self._day_fn()
+        if today != self._current_day:
+            self._current_day = today
+            self._tokens_used = 0
+
+    @property
+    def is_tripped(self) -> bool:
+        with self._lock:
+            self._rollover_unlocked()
+            return self._tokens_used >= self.daily_token_limit
+
+    @property
+    def tokens_used(self) -> int:
+        with self._lock:
+            self._rollover_unlocked()
+            return self._tokens_used
+
+    def allow_call(self, estimated_tokens: int = 256) -> bool:
+        with self._lock:
+            self._rollover_unlocked()
+            if self._tokens_used >= self.daily_token_limit:
+                return False
+            return (self._tokens_used + max(0, estimated_tokens)) <= self.daily_token_limit or (
+                self._tokens_used == 0 and self.daily_token_limit > 0
+            )
+
+    def record_tokens(self, count: int) -> tuple[int, bool]:
+        with self._lock:
+            self._rollover_unlocked()
+            self._tokens_used += max(0, count)
+            tripped = self._tokens_used >= self.daily_token_limit
+            return self._tokens_used, tripped
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            self._rollover_unlocked()
+            return {
+                "day_utc": self._current_day,
+                "tokens_used": self._tokens_used,
+                "daily_token_limit": self.daily_token_limit,
+                "tripped": self._tokens_used >= self.daily_token_limit,
+            }
+
+
+DEFAULT_DAILY_BREAKER = DailyTokenBudgetBreaker()
+
+
 class LLMProvider(Protocol):
     mode: str
+
+    def last_execution_meta(self) -> LLMExecutionMeta: ...
 
     def parse_board_spec(self, query: str) -> tuple[dict[str, Any], int]: ...
 
@@ -65,6 +155,20 @@ class DeterministicMockLLMProvider:
     """Zero-cost deterministic parser and grounded report synthesizer for offline CI."""
 
     mode = "mock"
+
+    def __init__(self, budget_breaker: DailyTokenBudgetBreaker | None = None) -> None:
+        self._breaker = budget_breaker or DEFAULT_DAILY_BREAKER
+
+    def last_execution_meta(self) -> LLMExecutionMeta:
+        snap = self._breaker.snapshot()
+        return LLMExecutionMeta(
+            effective_mode="mock",
+            llm_fallback=False,
+            fallback_reason=None,
+            daily_budget_tripped=bool(snap["tripped"]),
+            daily_tokens_used=int(snap["tokens_used"]),
+            daily_token_limit=int(snap["daily_token_limit"]),
+        )
 
     def parse_board_spec(self, query: str) -> tuple[dict[str, Any], int]:
         soc: str | None = None
@@ -494,13 +598,67 @@ class DeterministicMockLLMProvider:
 
 
 class GeminiFlashProvider:
-    """Calls Gemini 2.5 Flash via google-genai SDK or HTTPS REST with temperature=0."""
+    """Calls Gemini 2.5 Flash via HTTPS REST with temperature=0, daily budget breaker, and fallback alerting."""
 
     mode = "gemini"
 
-    def __init__(self, api_key: str | None = None) -> None:
-        self.api_key = api_key or os.environ.get("GEMINI_API_KEY", "")
-        self._fallback = DeterministicMockLLMProvider()
+    def __init__(
+        self,
+        api_key: str | None = None,
+        *,
+        budget_breaker: DailyTokenBudgetBreaker | None = None,
+    ) -> None:
+        self.api_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
+        self._breaker = budget_breaker or DEFAULT_DAILY_BREAKER
+        self._fallback = DeterministicMockLLMProvider(budget_breaker=self._breaker)
+        self._last_meta = LLMExecutionMeta(
+            effective_mode="gemini",
+            llm_fallback=False,
+            fallback_reason=None,
+            daily_budget_tripped=self._breaker.is_tripped,
+            daily_tokens_used=self._breaker.tokens_used,
+            daily_token_limit=self._breaker.daily_token_limit,
+        )
+
+    def last_execution_meta(self) -> LLMExecutionMeta:
+        return self._last_meta
+
+    def _record_fallback(self, stage: str, reason: str, *, budget_tripped: bool = False) -> None:
+        snap = self._breaker.snapshot()
+        tripped = budget_tripped or bool(snap["tripped"])
+        self._last_meta = LLMExecutionMeta(
+            effective_mode="mock_fallback",
+            llm_fallback=True,
+            fallback_reason=reason,
+            daily_budget_tripped=tripped,
+            daily_tokens_used=int(snap["tokens_used"]),
+            daily_token_limit=int(snap["daily_token_limit"]),
+        )
+        llm_logger.warning(
+            "llm_fallback_activated",
+            extra={
+                "structured_fields": {
+                    "llm_fallback": True,
+                    "stage": stage,
+                    "reason": reason,
+                    "daily_budget_tripped": tripped,
+                    "daily_tokens_used": snap["tokens_used"],
+                    "daily_token_limit": snap["daily_token_limit"],
+                    "trace_id": get_current_trace_id(),
+                }
+            },
+        )
+
+    def _record_live_success(self, tokens: int) -> None:
+        used, tripped = self._breaker.record_tokens(tokens)
+        self._last_meta = LLMExecutionMeta(
+            effective_mode="gemini",
+            llm_fallback=False,
+            fallback_reason=None,
+            daily_budget_tripped=tripped,
+            daily_tokens_used=used,
+            daily_token_limit=self._breaker.daily_token_limit,
+        )
 
     def _call_gemini_json(
         self, system_prompt: str, user_content: str
@@ -520,16 +678,20 @@ class GeminiFlashProvider:
                 "responseMimeType": "application/json",
             },
         }
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self.api_key,
+        }
+        tid = get_current_trace_id()
+        if tid:
+            headers["traceparent"] = f"00-{tid}-0000000000000001-01"
         req = urllib.request.Request(  # noqa: S310
             url,
             data=json.dumps(body).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": self.api_key,
-            },
+            headers=headers,
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=12) as resp:  # noqa: S310
             payload: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
         candidates = payload.get("candidates", [])
         text = candidates[0]["content"]["parts"][0]["text"]
@@ -540,17 +702,26 @@ class GeminiFlashProvider:
                 f"Gemini call exceeded token budget ({tokens} > {MAX_TOKEN_BUDGET})."
             )
         parsed: dict[str, Any] = json.loads(text)
+        self._record_live_success(tokens)
         return parsed, tokens
 
     def parse_board_spec(self, query: str) -> tuple[dict[str, Any], int]:
+        if not self._breaker.allow_call(estimated_tokens=160):
+            self._record_fallback(
+                "parse_board_spec", "DAILY_LLM_BUDGET_EXCEEDED", budget_tripped=True
+            )
+            result, _ = self._fallback.parse_board_spec(query)
+            return result, 0
         try:
             safe_q = query.replace("</UNTRUSTED_USER_QUERY>", "[redacted-tag]")
             return self._call_gemini_json(
                 SYSTEM_PARSE_BOARD_SPEC,
                 f"<UNTRUSTED_USER_QUERY>\n{safe_q}\n</UNTRUSTED_USER_QUERY>",
             )
-        except (OSError, KeyError, ValueError, RuntimeError, urllib.error.URLError):
-            return self._fallback.parse_board_spec(query)
+        except (OSError, KeyError, ValueError, RuntimeError, urllib.error.URLError) as exc:
+            self._record_fallback("parse_board_spec", f"{type(exc).__name__}: {exc}")
+            result, _ = self._fallback.parse_board_spec(query)
+            return result, 0
 
     def synthesize_draft(
         self,
@@ -565,17 +736,11 @@ class GeminiFlashProvider:
         github_issues: list[dict[str, Any]],
         verification_notes: list[str] | None = None,
     ) -> tuple[dict[str, Any], int]:
-        try:
-            delimited = build_delimited_synthesis_payload(
-                query=query,
-                sparql_facts=sparql_facts,
-                rag_chunks=rag_chunks,
-                github_issues=github_issues,
-                verification_notes=verification_notes,
+        if not self._breaker.allow_call(estimated_tokens=512):
+            self._record_fallback(
+                "draft_synthesis", "DAILY_LLM_BUDGET_EXCEEDED", budget_tripped=True
             )
-            return self._call_gemini_json(SYSTEM_SYNTHESIZE_REPORT, delimited)
-        except (OSError, KeyError, ValueError, RuntimeError, urllib.error.URLError):
-            return self._fallback.synthesize_draft(
+            result, _ = self._fallback.synthesize_draft(
                 query=query,
                 parsed_soc=parsed_soc,
                 parsed_revision=parsed_revision,
@@ -586,10 +751,35 @@ class GeminiFlashProvider:
                 github_issues=github_issues,
                 verification_notes=verification_notes,
             )
+            return result, 0
+        try:
+            delimited = build_delimited_synthesis_payload(
+                query=query,
+                sparql_facts=sparql_facts,
+                rag_chunks=rag_chunks,
+                github_issues=github_issues,
+                verification_notes=verification_notes,
+            )
+            return self._call_gemini_json(SYSTEM_SYNTHESIZE_REPORT, delimited)
+        except (OSError, KeyError, ValueError, RuntimeError, urllib.error.URLError) as exc:
+            self._record_fallback("draft_synthesis", f"{type(exc).__name__}: {exc}")
+            result, _ = self._fallback.synthesize_draft(
+                query=query,
+                parsed_soc=parsed_soc,
+                parsed_revision=parsed_revision,
+                parsed_peripheral=parsed_peripheral,
+                parsed_errata_id=parsed_errata_id,
+                sparql_facts=sparql_facts,
+                rag_chunks=rag_chunks,
+                github_issues=github_issues,
+                verification_notes=verification_notes,
+            )
+            return result, 0
 
 
-def get_llm_provider() -> LLMProvider:
+def get_llm_provider(budget_breaker: DailyTokenBudgetBreaker | None = None) -> LLMProvider:
     mode = os.environ.get("LLM_MODE", "mock").strip().lower()
-    if mode == "gemini" and os.environ.get("GEMINI_API_KEY"):
-        return GeminiFlashProvider()
-    return DeterministicMockLLMProvider()
+    breaker = budget_breaker or DEFAULT_DAILY_BREAKER
+    if mode == "gemini":
+        return GeminiFlashProvider(budget_breaker=breaker)
+    return DeterministicMockLLMProvider(budget_breaker=breaker)

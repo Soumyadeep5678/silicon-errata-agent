@@ -5,8 +5,10 @@
     statRecords: document.getElementById("stat-records"),
     statSocs: document.getElementById("stat-socs"),
     statTriples: document.getElementById("stat-triples"),
+    statSha: document.getElementById("stat-sha"),
     readyIndicator: document.getElementById("ready-indicator"),
     readyLabel: document.getElementById("ready-label"),
+    modeBanner: document.getElementById("mode-banner"),
     socSelect: document.getElementById("soc-select"),
     revSelect: document.getElementById("rev-select"),
     periphSelect: document.getElementById("periph-select"),
@@ -93,6 +95,30 @@
     btn.addEventListener("click", () => activateTab(btn.dataset.tab));
   });
 
+  function updateModeBanner(info) {
+    if (!els.modeBanner) return;
+    const budgetTripped = Boolean(info.daily_budget_tripped);
+    const llmFallback = Boolean(info.llm_fallback);
+    const effectiveMode = String(info.effective_llm_mode || info.llm_mode || "mock");
+
+    if (budgetTripped) {
+      els.modeBanner.textContent =
+        "Daily token budget reached — automatically degraded to deterministic ontology synthesis until the next UTC day.";
+      els.modeBanner.className = "mode-banner degraded";
+    } else if (llmFallback) {
+      els.modeBanner.textContent =
+        "Upstream model unavailable — automatically degraded to deterministic ontology synthesis for this evaluation.";
+      els.modeBanner.className = "mode-banner degraded";
+    } else if (effectiveMode === "mock") {
+      els.modeBanner.textContent =
+        "Deterministic Ontology Synthesis Mode active — verdicts, revision boundaries, and citations are evaluated locally against the pinned corpus snapshot with zero token spend.";
+      els.modeBanner.className = "mode-banner";
+    } else {
+      els.modeBanner.textContent = "";
+      els.modeBanner.className = "mode-banner hidden";
+    }
+  }
+
   async function loadBootstrap() {
     try {
       const [readyRes, catRes] = await Promise.all([
@@ -111,6 +137,13 @@
       els.statRecords.textContent = String(cat.corpus?.record_count ?? "--");
       els.statSocs.textContent = String(socCatalog.length);
       els.statTriples.textContent = String(cat.corpus?.rdf_triples ?? "--");
+      const sha = String(cat.corpus?.corpus_sha ?? "");
+      if (els.statSha) {
+        els.statSha.textContent = sha ? sha.slice(0, 8) : "--";
+      }
+      if (cat.runtime) {
+        updateModeBanner(cat.runtime);
+      }
 
       socCatalog.forEach((s) => {
         const opt = el("option", "", s.name);
@@ -293,8 +326,13 @@
           ? `${rep.revision} → ${rep.resolved_revision}`
           : rep.revision)
       : "revision unspecified";
+    if (data.metrics) {
+      updateModeBanner(data.metrics);
+    }
+    const shortTrace = data.trace_id ? ` · trace: ${String(data.trace_id).slice(0, 12)}` : "";
+    const shortSha = data.corpus_sha ? ` · sha: ${String(data.corpus_sha).slice(0, 8)}` : "";
     els.verdictTarget.textContent = `${rep.soc || "Unspecified target"} · ${revDisplay}`;
-    els.verdictRoute.textContent = `route: ${data.route}`;
+    els.verdictRoute.textContent = `route: ${data.route}${shortTrace}${shortSha}`;
 
     els.statConfidence.textContent = `${Math.round((rep.confidence || 0) * 100)}%`;
     els.statVerify.textContent = data.metrics.verification_status;

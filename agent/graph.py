@@ -7,6 +7,8 @@ and Cloud Run ``--no-build`` deployments.
 
 from __future__ import annotations
 
+import asyncio
+import os
 import re
 import time
 import uuid
@@ -26,9 +28,16 @@ from agent.state import (
     ErrataTriageReport,
     RouteLabel,
 )
+from api.security import (
+    bind_trace_id,
+    get_current_trace_id,
+    parse_or_generate_trace_id,
+    reset_trace_id,
+)
 from mcp_server.server import ErrataMCPServer
 
 RECURSION_LIMIT = 10
+DEFAULT_REQUEST_TIMEOUT_S = float(os.environ.get("REQUEST_TIMEOUT_SECONDS", "15.0"))
 ALLOWED_ROUTES: frozenset[RouteLabel] = frozenset(
     {"hybrid_retrieve", "graph_only", "clarify_spec", "refuse_ungrounded", "blocked_guard"}
 )
@@ -135,7 +144,9 @@ class ErrataAgentWorkflow:
 
     async def node_parse_board_spec(self, state: ErrataAgentState) -> ErrataAgentState:
         t0 = time.perf_counter()
-        parsed, tokens = self.llm.parse_board_spec(state.get("sanitized_query", ""))
+        query_txt = state.get("sanitized_query", "")
+        parsed, tokens = await asyncio.to_thread(self.llm.parse_board_spec, query_txt)
+        exec_meta = self.llm.last_execution_meta()
         include_gh = bool(state.get("include_github", False)) or bool(
             parsed.get("needs_github", False)
         )
@@ -150,15 +161,19 @@ class ErrataAgentWorkflow:
             "parsed_peripheral": parsed.get("peripheral"),
             "parsed_errata_id": parsed.get("errata_id"),
             "needs_github": include_gh,
+            "effective_llm_mode": exec_meta.effective_mode,
+            "llm_fallback": exec_meta.llm_fallback,
+            "fallback_reason": exec_meta.fallback_reason,
+            "daily_budget_tripped": exec_meta.daily_budget_tripped,
             "step_count": state.get("step_count", 0) + 1,
             "token_budget_used": state.get("token_budget_used", 0) + tokens,
         }
         updated["trace_log"] = append_trace(
             state,
             node="parse_board_spec",
-            status="OK",
+            status="FALLBACK" if exec_meta.llm_fallback else "OK",
             started_at=t0,
-            input_summary={"query": state.get("sanitized_query", "")[:120]},
+            input_summary={"query": query_txt[:120]},
             output_summary={
                 "soc": updated["parsed_soc"],
                 "revision": updated["parsed_revision"],
@@ -166,6 +181,7 @@ class ErrataAgentWorkflow:
                 "peripheral": updated["parsed_peripheral"],
                 "errata_id": updated["parsed_errata_id"],
                 "needs_github": include_gh,
+                "llm_fallback": exec_meta.llm_fallback,
             },
         )
         return updated
@@ -385,17 +401,20 @@ class ErrataAgentWorkflow:
 
     async def node_draft_synthesis(self, state: ErrataAgentState) -> ErrataAgentState:
         t0 = time.perf_counter()
-        draft, tokens = self.llm.synthesize_draft(
-            query=state.get("sanitized_query", ""),
-            parsed_soc=state.get("parsed_soc"),
-            parsed_revision=state.get("parsed_revision"),
-            parsed_peripheral=state.get("parsed_peripheral"),
-            parsed_errata_id=state.get("parsed_errata_id"),
-            sparql_facts=state.get("sparql_facts", {}),
-            rag_chunks=state.get("rag_chunks", []),
-            github_issues=state.get("github_issues", []),
-            verification_notes=state.get("verification_notes"),
+        draft, tokens = await asyncio.to_thread(
+            lambda: self.llm.synthesize_draft(
+                query=state.get("sanitized_query", ""),
+                parsed_soc=state.get("parsed_soc"),
+                parsed_revision=state.get("parsed_revision"),
+                parsed_peripheral=state.get("parsed_peripheral"),
+                parsed_errata_id=state.get("parsed_errata_id"),
+                sparql_facts=state.get("sparql_facts", {}),
+                rag_chunks=state.get("rag_chunks", []),
+                github_issues=state.get("github_issues", []),
+                verification_notes=state.get("verification_notes"),
+            )
         )
+        exec_meta = self.llm.last_execution_meta()
         total_tokens = state.get("token_budget_used", 0) + tokens
         if total_tokens > MAX_TOKEN_BUDGET:
             draft = {
@@ -411,25 +430,33 @@ class ErrataAgentWorkflow:
                 "confidence": 0.0,
                 "open_questions": ["Shorten the query scope and retry."],
             }
+        prev_fb = bool(state.get("llm_fallback", False))
+        prev_reason = state.get("fallback_reason")
         updated: ErrataAgentState = {
             **state,
             "draft_report": draft,
             "token_budget_used": total_tokens,
+            "effective_llm_mode": exec_meta.effective_mode,
+            "llm_fallback": prev_fb or exec_meta.llm_fallback,
+            "fallback_reason": exec_meta.fallback_reason or prev_reason,
+            "daily_budget_tripped": exec_meta.daily_budget_tripped,
             "step_count": state.get("step_count", 0) + 1,
         }
         updated["trace_log"] = append_trace(
             state,
             node="draft_synthesis",
-            status="OK",
+            status="FALLBACK" if exec_meta.llm_fallback else "OK",
             started_at=t0,
             input_summary={
                 "llm_mode": self.llm.mode,
+                "effective_llm_mode": exec_meta.effective_mode,
                 "repair_attempts": state.get("repair_attempts", 0),
             },
             output_summary={
                 "status": draft.get("status"),
                 "affected_count": len(draft.get("affected_errata", [])),
                 "citations": len(draft.get("citations", [])),
+                "llm_fallback": exec_meta.llm_fallback,
             },
         )
         return updated
@@ -573,29 +600,12 @@ class ErrataAgentWorkflow:
         )
         return updated
 
-    async def ainvoke(
+    async def _run_pipeline(
         self,
-        query: str,
-        *,
-        include_github: bool = False,
-        thread_id: str | None = None,
+        tid: str,
+        initial_state: ErrataAgentState,
     ) -> ErrataAgentState:
-        """Execute the compiled LangGraph workflow with bounded step recursion and checkpointing."""
-        tid = thread_id or uuid.uuid4().hex
-        state: ErrataAgentState = {
-            "query": query,
-            "include_github": include_github,
-            "sparql_facts": {},
-            "rag_chunks": [],
-            "github_issues": [],
-            "tool_errors": [],
-            "verification_status": "SKIPPED",
-            "verification_notes": [],
-            "repair_attempts": 0,
-            "step_count": 0,
-            "token_budget_used": 0,
-            "trace_log": [],
-        }
+        state = initial_state
 
         def _guard_steps(current: ErrataAgentState) -> None:
             if current.get("step_count", 0) > self.recursion_limit:
@@ -673,3 +683,91 @@ class ErrataAgentWorkflow:
         state = await self.node_synthesize_report(state)
         self.checkpointer.save(tid, "synthesize_report", state)
         return state
+
+    async def ainvoke(
+        self,
+        query: str,
+        *,
+        include_github: bool = False,
+        thread_id: str | None = None,
+        trace_id: str | None = None,
+        timeout_s: float | None = None,
+    ) -> ErrataAgentState:
+        """Execute the compiled LangGraph workflow with 15s end-to-end timeout & trace_id."""
+        tid = thread_id or uuid.uuid4().hex
+        active_trace_id = trace_id or get_current_trace_id() or parse_or_generate_trace_id()
+        effective_timeout = DEFAULT_REQUEST_TIMEOUT_S if timeout_s is None else timeout_s
+        meta = self.llm.last_execution_meta()
+        initial_state: ErrataAgentState = {
+            "trace_id": active_trace_id,
+            "query": query,
+            "include_github": include_github,
+            "sparql_facts": {},
+            "rag_chunks": [],
+            "github_issues": [],
+            "tool_errors": [],
+            "verification_status": "SKIPPED",
+            "verification_notes": [],
+            "repair_attempts": 0,
+            "step_count": 0,
+            "token_budget_used": 0,
+            "effective_llm_mode": meta.effective_mode,
+            "llm_fallback": False,
+            "fallback_reason": None,
+            "daily_budget_tripped": meta.daily_budget_tripped,
+            "trace_log": [],
+        }
+
+        ctx_tok = bind_trace_id(active_trace_id)
+        t0 = time.perf_counter()
+        try:
+            return await asyncio.wait_for(
+                self._run_pipeline(tid, initial_state),
+                timeout=effective_timeout,
+            )
+        except TimeoutError:
+            timeout_report = {
+                "status": "ABSTAINED",
+                "soc": None,
+                "revision": None,
+                "resolved_revision": None,
+                "peripheral": None,
+                "summary": (
+                    f"Request timed out after exceeding the {effective_timeout:.1f}s "
+                    "end-to-end execution budget. Abstaining safely."
+                ),
+                "affected_errata": [],
+                "not_affected_errata": [],
+                "workarounds": [],
+                "driver_issues": [],
+                "citations": [],
+                "confidence": 0.0,
+                "open_questions": ["Narrow the query to a single SoC and peripheral and retry."],
+            }
+            if PYDANTIC_AVAILABLE:
+                timeout_report = ErrataTriageReport.model_validate(timeout_report).model_dump()
+            aborted: ErrataAgentState = {
+                **initial_state,
+                "route": "refuse_ungrounded",
+                "tool_errors": [
+                    {
+                        "code": "TIMEOUT",
+                        "message": f"Workflow exceeded {effective_timeout:.1f}s request timeout.",
+                        "retryable": True,
+                        "tool_name": "workflow_timeout_guard",
+                    }
+                ],
+                "final_report": timeout_report,
+                "step_count": initial_state.get("step_count", 0) + 1,
+            }
+            aborted["trace_log"] = append_trace(
+                initial_state,
+                node="workflow_timeout_guard",
+                status="TIMEOUT",
+                started_at=t0,
+                input_summary={"timeout_s": effective_timeout},
+                output_summary={"status": "ABSTAINED"},
+            )
+            return aborted
+        finally:
+            reset_trace_id(ctx_tok)

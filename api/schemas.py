@@ -43,6 +43,10 @@ class TriageMetrics(BaseModel):
     step_count: int
     token_budget_used: int
     llm_mode: str
+    effective_llm_mode: str
+    llm_fallback: bool = False
+    fallback_reason: str | None = None
+    daily_budget_tripped: bool = False
     verification_status: str
 
 
@@ -50,6 +54,8 @@ class TriageResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     request_id: str
+    trace_id: str
+    corpus_sha: str
     route: str
     report: dict[str, Any]
     sparql_triples: list[dict[str, str]]
@@ -70,7 +76,9 @@ class ReadyResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: str
+    corpus_sha: str
     rdf_triples: int
     shacl_conforms: bool
     rag_chunks: int
     llm_mode: str
+    daily_budget_tripped: bool = False

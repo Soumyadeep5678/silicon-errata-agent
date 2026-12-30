@@ -380,7 +380,7 @@ textarea {
   border-color: #a8cae6;
 }
 
-/* Error Banner */
+/* Error & Mode Banners */
 .alert-banner {
   padding: 12px 16px;
   border-radius: var(--radius-sm);
@@ -389,6 +389,23 @@ textarea {
   border: 1px solid var(--affected-bd);
   font-size: 13px;
   font-weight: 500;
+}
+
+.mode-banner {
+  padding: 10px 15px;
+  border-radius: var(--radius-sm);
+  background: var(--info-bg);
+  color: var(--info-fg);
+  border: 1px solid var(--info-bd);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.mode-banner.degraded {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border-color: var(--warn-bd);
 }
 
 /* Empty State */
