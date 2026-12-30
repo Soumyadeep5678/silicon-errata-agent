@@ -1,0 +1,92 @@
+[build-system]
+requires = ["setuptools>=70.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "silicon-errata-agent"
+version = "0.1.0"
+description = "Production-grade Silicon Errata & Revision Impact Agent built with OWL/RDF, SHACL, Vector RAG, FastMCP, LangGraph, FastAPI, and Gemini 2.5 Flash."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Soumyadeep Dash" }]
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn>=0.32.0,<1.0.0",
+    "pydantic>=2.9.0,<3.0.0",
+    "rdflib>=7.1.0,<8.0.0",
+    "pyshacl>=0.26.0,<1.0.0",
+    "langgraph>=0.2.50,<1.0.0",
+    "langchain-core>=0.3.15,<1.0.0",
+    "fastmcp>=2.0.0,<3.0.0",
+    "httpx>=0.27.0,<1.0.0",
+    "google-genai>=1.0.0,<2.0.0",
+    "numpy>=1.26.0,<3.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0.0",
+    "pytest-asyncio>=0.24.0,<1.0.0",
+    "ruff>=0.8.0,<1.0.0",
+    "mypy>=1.13.0,<2.0.0",
+    "bandit>=1.7.10,<2.0.0",
+    "pip-audit>=2.7.3,<3.0.0",
+]
+rag-extra = [
+    "chromadb>=0.5.0,<1.0.0",
+    "psycopg[binary]>=3.2.0,<4.0.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["api*", "agent*", "mcp_server*", "knowledge*", "evals*"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+exclude = ["vendor", ".venv", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["S101", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["S101", "S105", "S106", "S108"]
+"evals/*.py" = ["S105", "S106"]
+"mcp_server/auth.py" = ["S105"]
+"mcp_server/server.py" = ["S105"]
+"knowledge/rdf_engine.py" = ["S105"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+exclude = ["^vendor/", "^\\.venv/"]
+
+[[tool.mypy.overrides]]
+module = [
+    "rdflib.*",
+    "pyshacl.*",
+    "chromadb.*",
+    "psycopg.*",
+    "fastmcp.*",
+    "langgraph.*",
+    "langchain_core.*",
+    "google.genai.*",
+    "uvicorn.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    "ignore::DeprecationWarning:pyshacl.*",
+    "ignore::DeprecationWarning:rdflib.*",
+]

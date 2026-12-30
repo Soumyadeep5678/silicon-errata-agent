@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Silicon Errata &amp; Revision Impact Workbench</title>
+  <meta
+    name="description"
+    content="Evaluate silicon errata applicability, chip revision boundaries, ECO aliases, workarounds, and upstream driver issues with full citation provenance."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">SE</div>
+        <div>
+          <h1>Silicon Errata &amp; Revision Impact</h1>
+          <p class="subtitle">Hardware applicability triage with revision boundaries, workarounds, and traceable evidence</p>
+        </div>
+      </div>
+      <div class="corpus-metrics" id="corpus-metrics" aria-label="Corpus readiness">
+        <span class="metric-chip"><strong id="stat-records">--</strong> errata</span>
+        <span class="metric-chip"><strong id="stat-socs">--</strong> SoCs</span>
+        <span class="metric-chip"><strong id="stat-triples">--</strong> facts</span>
+        <span class="status-dot-wrap" id="ready-indicator">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="ready-label">Checking</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container workspace">
+    <section class="panel query-panel" aria-labelledby="query-heading">
+      <div class="panel-head">
+        <h2 id="query-heading">Board Target Specification</h2>
+        <span class="panel-note">Supports canonical revisions (<code>v3.2</code>) and ECO aliases (<code>ECO7.1</code>)</span>
+      </div>
+
+      <div class="quick-selectors">
+        <div class="field">
+          <label for="soc-select">SoC Family</label>
+          <select id="soc-select">
+            <option value="">Select SoC...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rev-select">Chip Revision</label>
+          <select id="rev-select" disabled>
+            <option value="">Select revision...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="periph-select">Peripheral (Optional)</label>
+          <select id="periph-select">
+            <option value="">Any peripheral</option>
+          </select>
+        </div>
+        <div class="field field-btn">
+          <button type="button" id="compose-btn" class="btn btn-secondary">Compose Query</button>
+        </div>
+      </div>
+
+      <form id="triage-form" class="triage-form">
+        <label for="query-input" class="sr-only">Errata triage query</label>
+        <textarea
+          id="query-input"
+          rows="3"
+          maxlength="1200"
+          placeholder="Example: Does ESP32-P4 ECO7.1 have ECDSA errata and what is the workaround?"
+          required
+        ></textarea>
+        <div class="form-footer">
+          <label class="checkbox-label">
+            <input type="checkbox" id="include-github" />
+            <span>Check upstream driver issues</span>
+          </label>
+          <div class="form-actions">
+            <button type="button" id="clear-btn" class="btn btn-ghost">Clear</button>
+            <button type="submit" id="submit-btn" class="btn btn-primary">Run Impact Analysis</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="preset-section">
+        <span class="preset-label">Sample scenarios</span>
+        <div class="preset-list" id="preset-list"></div>
+      </div>
+    </section>
+
+    <div id="error-banner" class="alert-banner hidden" role="alert"></div>
+
+    <section class="panel results-panel" id="results-panel" aria-live="polite">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-glyph" aria-hidden="true">◇</div>
+        <h3>Ready for silicon revision evaluation</h3>
+        <p>Select a chip family and revision above, or choose a sample scenario to inspect applicability verdicts, exact revision boundaries, workaround procedures, and node-by-node execution traces.</p>
+      </div>
+
+      <div id="result-content" class="hidden">
+        <div class="verdict-bar">
+          <div class="verdict-main">
+            <span id="verdict-badge" class="verdict-badge">AFFECTED</span>
+            <div class="verdict-meta">
+              <strong id="verdict-target">ESP32-P4 · ECO7.1 → v3.2</strong>
+              <span id="verdict-route" class="mono-meta">route: hybrid_retrieve</span>
+            </div>
+          </div>
+          <div class="verdict-stats">
+            <div class="stat-box">
+              <span class="stat-k">Confidence</span>
+              <span class="stat-v" id="stat-confidence">0.94</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-k">Verification</span>
+              <span class="stat-v" id="stat-verify">PASSED</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-k">Latency</span>
+              <span class="stat-v" id="stat-latency">0 ms</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-k">Steps</span>
+              <span class="stat-v" id="stat-steps">0</span>
+            </div>
+          </div>
+        </div>
+
+        <p id="verdict-summary" class="verdict-summary"></p>
+
+        <nav class="tabs" role="tablist" aria-label="Evidence inspector">
+          <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="report">Impact Report</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="triples">
+            Knowledge Triples <span class="tab-count" id="count-triples">0</span>
+          </button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="chunks">
+            Workaround Evidence <span class="tab-count" id="count-chunks">0</span>
+          </button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-tab="trace">
+            Execution Trace <span class="tab-count" id="count-trace">0</span>
+          </button>
+        </nav>
+
+        <div class="tab-panel active" id="panel-report" role="tabpanel">
+          <div id="affected-section" class="report-block">
+            <h3>Affected Errata</h3>
+            <div id="affected-list" class="item-list"></div>
+          </div>
+
+          <div id="workarounds-section" class="report-block">
+            <h3>Documented Workarounds</h3>
+            <div id="workarounds-list" class="item-list"></div>
+          </div>
+
+          <div id="boundary-section" class="report-block">
+            <h3>Revision Boundaries (Not Affected / Fixed)</h3>
+            <div id="boundary-list" class="item-list"></div>
+          </div>
+
+          <div id="driver-section" class="report-block">
+            <h3>Upstream Driver Issues</h3>
+            <div id="driver-list" class="item-list"></div>
+          </div>
+
+          <div id="questions-section" class="report-block">
+            <h3>Open Questions &amp; Follow-Ups</h3>
+            <ul id="questions-list" class="plain-list"></ul>
+          </div>
+
+          <div id="citations-section" class="report-block">
+            <h3>Grounding Citations</h3>
+            <div id="citations-list" class="citation-chips"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-triples" role="tabpanel">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>Predicate</th>
+                  <th>Object</th>
+                </tr>
+              </thead>
+              <tbody id="triples-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-chunks" role="tabpanel">
+          <div id="chunks-list" class="item-list"></div>
+        </div>
+
+        <div class="tab-panel" id="panel-trace" role="tabpanel">
+          <div id="trace-list" class="trace-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Reference corpus: <code>espressif/esp-chip-errata</code> (pinned snapshot)</span>
+      <span>Read-only parameterized queries · Strict citation verification</span>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

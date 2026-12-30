@@ -1,0 +1,37 @@
+name: Eval Live Gemini Model
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_label:
+        description: "Gemini model label for regression comparison"
+        required: false
+        default: "gemini-2.5-flash"
+
+permissions:
+  contents: read
+
+jobs:
+  eval-live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install runtime package
+        run: pip install -e ".[dev]"
+
+      - name: Run golden evaluation suite against live Gemini
+        env:
+          LLM_MODE: gemini
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_OFFLINE_MODE: "true"
+        run: python -m evals.runner --out evals/latest_report.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-eval-${{ inputs.model_label }}
+          path: evals/latest_report.json

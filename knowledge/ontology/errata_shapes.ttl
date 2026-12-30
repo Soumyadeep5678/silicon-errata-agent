@@ -1,0 +1,106 @@
+@prefix sh:  <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix err: <https://silicon-errata.qualcomm-blueprint.dev/ontology#> .
+
+# Enforce strict data quality on every silicon Errata node
+err:ErrataShape
+    a sh:NodeShape ;
+    sh:targetClass err:Errata ;
+    sh:property [
+        sh:path err:errataCode ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minLength 3 ;
+        sh:message "Every err:Errata node must have exactly one err:errataCode (min length 3)." ;
+    ] ;
+    sh:property [
+        sh:path err:errataTitle ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minLength 5 ;
+        sh:message "Every err:Errata node must have exactly one err:errataTitle." ;
+    ] ;
+    sh:property [
+        sh:path err:affectsRevision ;
+        sh:class err:ChipRevision ;
+        sh:minCount 1 ;
+        sh:message "Every err:Errata node must affect at least one valid err:ChipRevision." ;
+    ] ;
+    sh:property [
+        sh:path err:fixedInRevision ;
+        sh:class err:ChipRevision ;
+        sh:maxCount 1 ;
+        sh:disjoint err:affectsRevision ;
+        sh:message "err:fixedInRevision cannot equal any revision listed in err:affectsRevision." ;
+    ] ;
+    sh:property [
+        sh:path err:impactsPeripheral ;
+        sh:class err:Peripheral ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Every err:Errata node must impact exactly one valid err:Peripheral." ;
+    ] ;
+    sh:property [
+        sh:path err:severity ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "CRITICAL" "HIGH" "MEDIUM" "LOW" ) ;
+        sh:message "err:severity must be one of CRITICAL, HIGH, MEDIUM, or LOW." ;
+    ] ;
+    sh:property [
+        sh:path err:sourceUrl ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:pattern "^https://" ;
+        sh:message "Every err:Errata node must cite an https:// err:sourceUrl." ;
+    ] .
+
+err:SoCShape
+    a sh:NodeShape ;
+    sh:targetClass err:SoC ;
+    sh:property [
+        sh:path err:socName ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] ;
+    sh:property [
+        sh:path err:hasRevision ;
+        sh:class err:ChipRevision ;
+        sh:minCount 1 ;
+    ] .
+
+err:ChipRevisionShape
+    a sh:NodeShape ;
+    sh:targetClass err:ChipRevision ;
+    sh:property [
+        sh:path err:revisionLabel ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] .
+
+err:PeripheralShape
+    a sh:NodeShape ;
+    sh:targetClass err:Peripheral ;
+    sh:property [
+        sh:path err:peripheralName ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+    ] .
+
+err:WorkaroundShape
+    a sh:NodeShape ;
+    sh:targetClass err:Workaround ;
+    sh:property [
+        sh:path err:workaroundSummary ;
+        sh:datatype xsd:string ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:minLength 5 ;
+    ] .

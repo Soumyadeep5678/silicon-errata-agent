@@ -1,0 +1,143 @@
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix err:  <https://silicon-errata.qualcomm-blueprint.dev/ontology#> .
+
+err:Ontology
+    a owl:Ontology ;
+    rdfs:label "Silicon Errata and Revision Impact Ontology"@en ;
+    rdfs:comment "Compact canonical OWL/RDFS schema mapping SoC families, chip revisions (including ECO aliases), peripherals, silicon errata, workarounds, and upstream driver issues."@en ;
+    owl:versionInfo "1.0.0" .
+
+# ---------------------------------------------------------------------------
+# Core Classes (6)
+# ---------------------------------------------------------------------------
+
+err:SoC
+    a owl:Class ;
+    rdfs:label "System-on-Chip"@en ;
+    rdfs:comment "A silicon SoC family such as ESP32, ESP32-C3, ESP32-S3, or ESP32-P4."@en .
+
+err:ChipRevision
+    a owl:Class ;
+    rdfs:label "Chip Revision"@en ;
+    rdfs:comment "A specific tape-out/mask revision of an SoC (e.g., v1.0, v3.0, v3.2 / ECO7.1)."@en .
+
+err:Peripheral
+    a owl:Class ;
+    rdfs:label "Peripheral"@en ;
+    rdfs:comment "A hardware subsystem or IP block inside an SoC (e.g., TWAI, RMT, SPI, ECC, ECDSA, ADC)."@en .
+
+err:Errata
+    a owl:Class ;
+    rdfs:label "Silicon Errata"@en ;
+    rdfs:comment "A documented hardware defect or behavioral deviation affecting one or more chip revisions."@en .
+
+err:Workaround
+    a owl:Class ;
+    rdfs:label "Workaround"@en ;
+    rdfs:comment "A software, firmware, or board-level mitigation for a silicon errata."@en .
+
+err:DriverIssue
+    a owl:Class ;
+    rdfs:label "Upstream Driver Issue"@en ;
+    rdfs:comment "An external firmware/SDK issue tracking software mitigation status for a silicon errata."@en .
+
+# ---------------------------------------------------------------------------
+# Canonical Object Properties (6)
+# ---------------------------------------------------------------------------
+
+err:hasRevision
+    a owl:ObjectProperty ;
+    rdfs:label "has revision"@en ;
+    rdfs:domain err:SoC ;
+    rdfs:range err:ChipRevision .
+
+err:affectsRevision
+    a owl:ObjectProperty ;
+    rdfs:label "affects revision"@en ;
+    rdfs:domain err:Errata ;
+    rdfs:range err:ChipRevision .
+
+err:fixedInRevision
+    a owl:ObjectProperty ;
+    rdfs:label "fixed in revision"@en ;
+    rdfs:domain err:Errata ;
+    rdfs:range err:ChipRevision .
+
+err:impactsPeripheral
+    a owl:ObjectProperty ;
+    rdfs:label "impacts peripheral"@en ;
+    rdfs:domain err:Errata ;
+    rdfs:range err:Peripheral .
+
+err:hasWorkaround
+    a owl:ObjectProperty ;
+    rdfs:label "has workaround"@en ;
+    rdfs:domain err:Errata ;
+    rdfs:range err:Workaround .
+
+err:relatedDriverIssue
+    a owl:ObjectProperty ;
+    rdfs:label "related driver issue"@en ;
+    rdfs:domain err:Errata ;
+    rdfs:range err:DriverIssue .
+
+# ---------------------------------------------------------------------------
+# Canonical Datatype Properties (9) -> 15 total predicates
+# ---------------------------------------------------------------------------
+
+err:errataCode
+    a owl:DatatypeProperty ;
+    rdfs:label "errata code"@en ;
+    rdfs:domain err:Errata ;
+    rdfs:range xsd:string .
+
+err:errataTitle
+    a owl:DatatypeProperty ;
+    rdfs:label "errata title"@en ;
+    rdfs:domain err:Errata ;
+    rdfs:range xsd:string .
+
+err:severity
+    a owl:DatatypeProperty ;
+    rdfs:label "severity"@en ;
+    rdfs:domain err:Errata ;
+    rdfs:range xsd:string .
+
+err:sourceUrl
+    a owl:DatatypeProperty ;
+    rdfs:label "source URL"@en ;
+    rdfs:domain err:Errata ;
+    rdfs:range xsd:string .
+
+err:workaroundSummary
+    a owl:DatatypeProperty ;
+    rdfs:label "workaround summary"@en ;
+    rdfs:domain err:Workaround ;
+    rdfs:range xsd:string .
+
+err:socName
+    a owl:DatatypeProperty ;
+    rdfs:label "SoC name"@en ;
+    rdfs:domain err:SoC ;
+    rdfs:range xsd:string .
+
+err:revisionLabel
+    a owl:DatatypeProperty ;
+    rdfs:label "revision label"@en ;
+    rdfs:domain err:ChipRevision ;
+    rdfs:range xsd:string .
+
+err:revisionAlias
+    a owl:DatatypeProperty ;
+    rdfs:label "revision alias"@en ;
+    rdfs:domain err:ChipRevision ;
+    rdfs:range xsd:string .
+
+err:peripheralName
+    a owl:DatatypeProperty ;
+    rdfs:label "peripheral name"@en ;
+    rdfs:domain err:Peripheral ;
+    rdfs:range xsd:string .
