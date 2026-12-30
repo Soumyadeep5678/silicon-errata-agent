@@ -1,0 +1,15 @@
+.git/
+.github/
+.env
+.env.*
+.venv/
+venv/
+vendor/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+tests/
+.chroma/
+evals/latest_report.json

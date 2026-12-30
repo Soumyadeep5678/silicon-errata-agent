@@ -165,6 +165,52 @@ def _run_stdlib_server(host: str, port: int) -> None:
                     },
                 )
                 return
+            if path == "/openapi.json":
+                self._send_json(
+                    200,
+                    {
+                        "openapi": "3.1.0",
+                        "info": {
+                            "title": "Silicon Errata & Revision Impact Agent",
+                            "version": "0.1.0",
+                        },
+                        "paths": {
+                            "/api/v1/triage": {
+                                "post": {
+                                    "requestBody": {
+                                        "required": True,
+                                        "content": {
+                                            "application/json": {
+                                                "schema": {
+                                                    "$ref": "#/components/schemas/TriageRequest"
+                                                }
+                                            }
+                                        },
+                                    }
+                                }
+                            }
+                        },
+                        "components": {
+                            "schemas": {
+                                "TriageRequest": {
+                                    "type": "object",
+                                    "additionalProperties": False,
+                                    "required": ["query"],
+                                    "properties": {
+                                        "query": {
+                                            "type": "string",
+                                            "minLength": 3,
+                                            "maxLength": 1200,
+                                        },
+                                        "include_github": {"type": "boolean", "default": False},
+                                        "session_id": {"type": "string"},
+                                    },
+                                }
+                            }
+                        },
+                    },
+                )
+                return
             if path in {"/", "/index.html"}:
                 self._serve_file(STATIC_DIR / "index.html")
                 return
@@ -180,10 +226,13 @@ def _run_stdlib_server(host: str, port: int) -> None:
                 self._send_json(404, {"detail": "Not found"})
                 return
 
-            client_ip = (
-                self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-                or self.client_address[0]
-            )
+            # Cloud Run appends the real client IP as the rightmost X-Forwarded-For entry;
+            # never trust the client-spoofable leftmost entry.
+            xff = self.headers.get("X-Forwarded-For", "")
+            if os.environ.get("K_SERVICE") and xff:
+                client_ip = xff.split(",")[-1].strip() or self.client_address[0]
+            else:
+                client_ip = self.client_address[0]
             allowed, retry_after = limiter.allow(client_ip)
             if not allowed:
                 self._send_json(
