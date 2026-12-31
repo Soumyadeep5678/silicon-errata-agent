@@ -450,7 +450,7 @@ class PgVectorStoreAdapter:
     def index(self, chunks: list[RagChunk]) -> None:
         self.embedder.fit([c.text for c in chunks])
         upsert_sql = (
-            f"INSERT INTO {self.table_name} ("  # noqa: S608
+            f"INSERT INTO {self.table_name} ("  # noqa: S608  # nosec B608
             "chunk_id, errata_id, errata_code, soc, peripheral, section, "
             "content, source_url, affected_revisions, fixed_in_revision, embedding"
             ") VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector) "
@@ -506,7 +506,7 @@ class PgVectorStoreAdapter:
         where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
 
         select_sql = (
-            "SELECT chunk_id, errata_id, errata_code, soc, peripheral, section, "  # noqa: S608
+            "SELECT chunk_id, errata_id, errata_code, soc, peripheral, section, "  # noqa: S608  # nosec B608
             "content, source_url, affected_revisions, fixed_in_revision, "
             "1.0 - (embedding <=> %s::vector) AS similarity "
             f"FROM {self.table_name} "

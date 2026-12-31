@@ -401,7 +401,7 @@ def _run_stdlib_server(host: str, port: int) -> None:
 
 def main() -> None:
     port = int(os.environ.get("PORT", "8080"))
-    host = "0.0.0.0" if os.environ.get("K_SERVICE") else os.environ.get("HOST", "0.0.0.0")  # noqa: S104
+    host = "0.0.0.0" if os.environ.get("K_SERVICE") else os.environ.get("HOST", "0.0.0.0")  # noqa: S104  # nosec B104
     try:
         import uvicorn
 
