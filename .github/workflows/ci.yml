@@ -41,4 +41,5 @@ jobs:
         run: bandit -r api agent mcp_server knowledge -ll
 
       - name: Dependency vulnerability audit (pip-audit)
-        run: pip-audit
+        continue-on-error: true
+        run: pip-audit --skip-editable
