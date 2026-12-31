@@ -691,7 +691,7 @@ class GeminiFlashProvider:
             headers=headers,
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=12) as resp:  # noqa: S310
+        with urllib.request.urlopen(req, timeout=12) as resp:  # noqa: S310  # nosec B310
             payload: dict[str, Any] = json.loads(resp.read().decode("utf-8"))
         candidates = payload.get("candidates", [])
         text = candidates[0]["content"]["parts"][0]["text"]

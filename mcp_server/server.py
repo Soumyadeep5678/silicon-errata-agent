@@ -121,7 +121,7 @@ async def _default_https_fetch(
             raise PermissionError(guard_err.message)
         req = urllib.request.Request(url, headers=headers, method="GET")  # noqa: S310
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:  # noqa: S310  # nosec B310
                 body = resp.read(MAX_TOOL_RESPONSE_BYTES + 1)
                 return int(resp.status), body
         except urllib.error.HTTPError as exc:
